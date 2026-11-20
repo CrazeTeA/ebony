@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Ebony
+GenericName=File Manager
+Comment=Keyboard-first file manager
+Comment[ru]=Файловый менеджер с управлением с клавиатуры
+Exec=ebony
+Icon=ebony
+Terminal=false
+Categories=System;FileTools;FileManager;
+Keywords=files;folders;explorer;manager;
+StartupWMClass=ebony

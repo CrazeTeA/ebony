@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.25)
+project(ebony VERSION 0.6.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# По умолчанию ставим в домашний каталог: sudo не нужен, лаунчер находит ярлык в ~/.local/share/applications.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+  set(CMAKE_INSTALL_PREFIX "$ENV{HOME}/.local" CACHE PATH "Install prefix" FORCE)
+endif()
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent
+        OPTIONAL_COMPONENTS Pdf)
+
+add_executable(ebony
+        src/main.cpp src/Theme.cpp src/Icons.cpp src/Sidebar.cpp src/PreviewPanel.cpp
+        src/Banner.cpp src/FileOps.cpp src/OperationQueue.cpp src/OperationsPanel.cpp
+        src/TabbedPane.cpp src/Keymap.cpp src/SyntaxHighlighter.cpp
+        src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp)
+
+target_compile_options(ebony PRIVATE
+        -Wall -Wextra -Wpedantic
+        $<$<CONFIG:Release>:-O2 -fno-plt>)
+target_compile_definitions(ebony PRIVATE
+        QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_USE_QSTRINGBUILDER
+        EBONY_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ebony PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent)
+
+if(TARGET Qt6::Pdf)
+  target_link_libraries(ebony PRIVATE Qt6::Pdf)
+  # Имя макроса пока прежнее: оно используется в PreviewPanel.cpp
+  target_compile_definitions(ebony PRIVATE MANGO_HAS_PDF)
+  message(STATUS "Qt6 Pdf: found, PDF preview enabled")
+else()
+  message(STATUS "Qt6 Pdf: not found, PDF preview disabled")
+endif()
+
+option(EBONY_CLANG_TIDY "Run clang-tidy" OFF)
+if(EBONY_CLANG_TIDY)
+  set_target_properties(ebony PROPERTIES CXX_CLANG_TIDY
+          "clang-tidy;--quiet;--removed-arg=-mno-direct-extern-access")
+endif()
+
+include(CheckIPOSupported)
+check_ipo_supported(RESULT ipo_ok OUTPUT ipo_msg)
+if(ipo_ok)
+  set_property(TARGET ebony PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
+
+# ---------- Установка: cmake --build <build> --target install ----------
+include(GNUInstallDirs)
+install(TARGETS ebony RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES data/ebony.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/ebony.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES docs/THEMES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})

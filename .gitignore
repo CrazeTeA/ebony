@@ -1,0 +1,8 @@
+build*/
+cmake-build-*/
+.idea/
+.cache/
+compile_commands.json
+CMakeLists.txt.user
+*.user
+*.log
