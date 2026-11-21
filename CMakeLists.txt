@@ -19,7 +19,11 @@ add_executable(ebony
         src/main.cpp src/Theme.cpp src/Icons.cpp src/Sidebar.cpp src/PreviewPanel.cpp
         src/Banner.cpp src/FileOps.cpp src/OperationQueue.cpp src/OperationsPanel.cpp
         src/TabbedPane.cpp src/Keymap.cpp src/SyntaxHighlighter.cpp
-        src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp)
+        src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp
+        src/SearchEngine.hpp
+        src/SearchResults.cpp
+        src/SearchEngine.cpp)
+
 
 target_compile_options(ebony PRIVATE
         -Wall -Wextra -Wpedantic
@@ -56,3 +60,9 @@ install(TARGETS ebony RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/ebony.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/ebony.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES docs/THEMES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+
+# Search engine benchmark: cmake --build build-release --target searchbench
+add_executable(searchbench EXCLUDE_FROM_ALL tools/searchbench.cpp src/SearchEngine.cpp)
+target_include_directories(searchbench PRIVATE src)
+target_compile_options(searchbench PRIVATE -Wall -Wextra -O2)
+target_link_libraries(searchbench PRIVATE Qt6::Core)

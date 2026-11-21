@@ -2,6 +2,8 @@
 #include "BreadcrumbBar.hpp"
 #include "Icons.hpp"
 #include "Keymap.hpp"
+#include "SearchEngine.hpp"
+#include "SearchResults.hpp"
 #include "Theme.hpp"
 #include <QAction>
 #include <QClipboard>
@@ -21,10 +23,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
+#include <QLocale>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
 #include <QProcess>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QStyledItemDelegate>
@@ -42,7 +46,7 @@ constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
 
 // The key "as on a Latin layout". The hardware code (xkb keycode) is used so that
-// Ctrl+A/C/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
+// Ctrl+A/C/F/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
 int latinKey(const QKeyEvent *ke) {
   const int k = ke->key();
   if (k >= Qt::Key_A && k <= Qt::Key_Z) {
@@ -50,6 +54,7 @@ int latinKey(const QKeyEvent *ke) {
   }
   switch (ke->nativeScanCode()) {
   case 38: return Qt::Key_A;
+  case 41: return Qt::Key_F;
   case 54: return Qt::Key_C;
   case 53: return Qt::Key_X;
   case 55: return Qt::Key_V;
@@ -367,18 +372,31 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   stack_->addWidget(tree_);
   stack_->addWidget(grid_);
 
+  // Search results page (index 2): a flat list fed by the search engine.
+  resultModel_ = new ResultModel(this);
+  resultDelegate_ = new ResultDelegate(this);
+  results_ = new QListView;
+  results_->setModel(resultModel_);
+  results_->setItemDelegate(resultDelegate_);
+  results_->setFrameShape(QFrame::NoFrame);
+  results_->setUniformItemSizes(true);
+  results_->setMouseTracking(true);
+  results_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  results_->setSelectionMode(QAbstractItemView::SingleSelection);
+  results_->installEventFilter(this);
+  connect(results_, &QAbstractItemView::activated, this, [this](const QModelIndex &i) { openResult(i, false); });
+  stack_->addWidget(results_);
+
   crumbs_ = new BreadcrumbBar;
   connect(crumbs_, &BreadcrumbBar::pathActivated, this, &FileSystemPane::setPath);
   connect(crumbs_, &BreadcrumbBar::editFinished, this, &FileSystemPane::focusView);
   branch_ = new QLabel;
   branch_->setStyleSheet(QStringLiteral("color:%1;").arg(mango::theme::accent.name()));
   filter_ = new QLineEdit;
-  filter_->setPlaceholderText(tr("/ filter"));
+  filter_->setPlaceholderText(tr("Search"));
   filter_->hide();
   filter_->installEventFilter(this);
-  connect(filter_, &QLineEdit::textChanged, this, [this](const QString &t) {
-    model_->setNameFilters(t.isEmpty() ? QStringList{} : QStringList{QStringLiteral("*") + t + QStringLiteral("*")});
-  });
+  connect(filter_, &QLineEdit::textChanged, this, &FileSystemPane::onSearchTextChanged);
 
   auto *top = new QHBoxLayout;
   top->setContentsMargins(0, 0, 8, 0);
@@ -412,7 +430,9 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
 }
 
 FileSystemPane::~FileSystemPane() {
-  ++scanGen_;              // cancel the current size scan
+  search_.reset(); // joins the search thread
+  index_.reset();  // stops the crawl threads
+  ++scanGen_;      // cancel the current size scan
   sizePool_.waitForDone(); // the worker thread must not outlive the pane
 }
 
@@ -451,8 +471,7 @@ void FileSystemPane::setPath(const QString &dir) {
   }
   ++scanGen_; // cancel the size scan of the previous folder
   path_ = newPath;
-  filter_->clear();
-  filter_->hide();
+  closeSearch(false); // a search belongs to the folder it was started in
   const QModelIndex root = model_->setRootPath(path_);
   tree_->setRootIndex(root);
   grid_->setRootIndex(root);
@@ -529,8 +548,13 @@ void FileSystemPane::scanDirSizes() {
   });
 }
 
-// Status line: number of items and the total size of the selected files.
+// Status line: number of items and the total size of the selected files (or the search summary).
 void FileSystemPane::updateSummary() {
+  if (searchActive_) {
+    summary_ = searchSummary_;
+    emit summaryChanged(summary_);
+    return;
+  }
   const int count = model_->rowCount(view()->rootIndex());
   int selected = 0;
   qint64 bytes = 0;
@@ -606,9 +630,7 @@ void FileSystemPane::newFolder() {
 // New empty file with a unique name. The model learns about it through inotify with a small delay,
 // so the rename editor is started as soon as the item appears in the list.
 void FileSystemPane::newFile() {
-  if (!filter_->text().isEmpty()) {
-    filter_->clear(); // otherwise the new file might not match the filter and stay invisible
-  }
+  closeSearch(false); // the new file has to be visible in the normal list
   const QDir d(path_);
   QString name = tr("New file");
   for (int n = 2; d.exists(name); ++n) {
@@ -658,7 +680,9 @@ void FileSystemPane::setCompact(bool on) {
 
 void FileSystemPane::setGridMode(bool on) {
   gridMode_ = on;
-  stack_->setCurrentIndex(on ? 1 : 0);
+  if (!searchActive_) {
+    stack_->setCurrentIndex(on ? 1 : 0);
+  }
   summaryTimer_->start();
 }
 
@@ -674,14 +698,122 @@ void FileSystemPane::setActive(bool on) {
 
 void FileSystemPane::focusView() { view()->setFocus(); }
 
-void FileSystemPane::startFilter() {
-  filter_->show();
-  filter_->setFocus();
-}
-
 void FileSystemPane::sendKey(int key) {
   QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
   QCoreApplication::sendEvent(view(), &press);
+}
+
+// ---------- Search ----------
+
+void FileSystemPane::startFilter() { startSearch(); }
+
+void FileSystemPane::startSearch() {
+  const QString folder = QFileInfo(path_).fileName().isEmpty() ? path_ : QFileInfo(path_).fileName();
+  filter_->setPlaceholderText(tr("Search in %1").arg(folder));
+  filter_->show();
+  filter_->setFocus();
+  filter_->selectAll();
+}
+
+// Leaves the search: stops the query and the crawl, drops the index and shows the normal list again.
+void FileSystemPane::closeSearch(bool refocus) {
+  ++searchGen_;
+  search_.reset();
+  index_.reset();
+  searchActive_ = false;
+  resultModel_->setItems({});
+  if (!filter_->text().isEmpty()) {
+    const QSignalBlocker blocker(filter_);
+    filter_->clear();
+  }
+  filter_->hide();
+  stack_->setCurrentIndex(gridMode_ ? 1 : 0);
+  summaryTimer_->start();
+  if (refocus) {
+    focusView();
+  }
+}
+
+// Every change of the text starts a new query. The index of the folder is built once per search session
+// (on the first keystroke) and reused by the following queries.
+void FileSystemPane::onSearchTextChanged(const QString &text) {
+  const QString q = text.trimmed();
+  ++searchGen_;
+  search_.reset(); // cancels the previous query; it checks for cancellation between chunks, so this is quick
+  if (q.isEmpty()) {
+    searchActive_ = false;
+    resultModel_->setItems({});
+    stack_->setCurrentIndex(gridMode_ ? 1 : 0);
+    summaryTimer_->start();
+    return;
+  }
+  if (!index_ || index_->root() != QDir::cleanPath(path_)) {
+    index_ = std::make_shared<mango::search::Index>(path_);
+    index_->start();
+  }
+  searchActive_ = true;
+  stack_->setCurrentIndex(2);
+  resultDelegate_->setQuery(q);
+  const int gen = searchGen_;
+  search_ = std::make_unique<mango::search::Search>(
+      index_, q, 300, [this, gen](const mango::search::Snapshot &snap) {
+        // Called from the search thread: hand over to the GUI thread.
+        QMetaObject::invokeMethod(
+            this,
+            [this, gen, snap] {
+              if (gen == searchGen_) {
+                applySnapshot(snap);
+              }
+            },
+            Qt::QueuedConnection);
+      });
+}
+
+void FileSystemPane::applySnapshot(const mango::search::Snapshot &snap) {
+  const QModelIndex cur = results_->currentIndex();
+  const QString keep = cur.isValid() ? cur.data(ResultModel::PathRole).toString() : QString();
+  resultModel_->setItems(snap.top);
+  int row = keep.isEmpty() ? -1 : resultModel_->rowOfPath(keep);
+  if (row < 0 && resultModel_->rowCount() > 0) {
+    row = 0;
+  }
+  if (row >= 0) {
+    results_->setCurrentIndex(resultModel_->index(row));
+  }
+  const QLocale loc;
+  QString s = (snap.top.empty() && snap.final)
+                  ? tr("No results")
+                  : tr("%1 results").arg(loc.toString(static_cast<qulonglong>(snap.matches)));
+  s += QStringLiteral(" · ") + tr("%1 entries searched").arg(loc.toString(static_cast<qulonglong>(snap.scanned))) +
+       QStringLiteral(" · ") + QString::number(snap.ms, 'f', snap.ms < 10.0 ? 1 : 0) + QStringLiteral(" ms");
+  if (!snap.crawlDone) {
+    s += QStringLiteral(" · ") + tr("indexing…");
+  }
+  searchSummary_ = s;
+  summary_ = s;
+  emit summaryChanged(summary_);
+}
+
+// Enter on a result: a folder is entered, a file is opened (the search stays open for the next one).
+// Ctrl+Enter (reveal): the search closes and the item is shown selected in its own folder.
+void FileSystemPane::openResult(const QModelIndex &idx, bool reveal) {
+  if (!idx.isValid()) {
+    return;
+  }
+  const QString path = idx.data(ResultModel::PathRole).toString();
+  const bool isDir = idx.data(ResultModel::IsDirRole).toBool();
+  if (!reveal && !isDir) {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    return;
+  }
+  closeSearch(false);
+  if (reveal) {
+    setPath(QFileInfo(path).absolutePath());
+    pendingSelect_ = path; // selected and scrolled into view once the folder is shown
+  } else {
+    setPath(path);
+  }
+  focusView();
 }
 
 // Context menu. A right click has already selected the item under the cursor (QAbstractItemView does that),
@@ -767,6 +899,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(*sub, tr("New file"), QStringLiteral("Ctrl+N"), true, [this] { newFile(); });
     add(*sub, tr("Select all"), QStringLiteral("Ctrl+A"), true, [this] { selectAllItems(); });
     sub->addSeparator();
+    add(*sub, tr("Search in this folder"), QStringLiteral("/"), true, [this] { startSearch(); });
     add(*sub, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
     add(*sub, tr("Paste as symlinks"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
     add(*sub, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
@@ -780,6 +913,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Paste as symlinks"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
     menu.addSeparator();
     add(menu, tr("Select all"), QStringLiteral("Ctrl+A"), true, [this] { selectAllItems(); });
+    add(menu, tr("Search in this folder"), QStringLiteral("/"), true, [this] { startSearch(); });
     menu.addSeparator();
     add(menu, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
     menu.addSeparator();
@@ -814,19 +948,55 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     return QFrame::eventFilter(o, e);
   }
   auto *ke = static_cast<QKeyEvent *>(e);
+
+  // The search field: the arrows move through the results while the focus stays in the field.
   if (o == filter_) {
-    if (ke->key() == Qt::Key_Escape || ke->key() == Qt::Key_Return) {
-      if (ke->key() == Qt::Key_Escape) {
-        filter_->clear();
-        filter_->hide();
+    switch (ke->key()) {
+    case Qt::Key_Escape:
+      closeSearch(true);
+      return true;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      if (searchActive_) {
+        openResult(results_->currentIndex(), (ke->modifiers() & Qt::ControlModifier) != 0);
+      } else {
+        focusView();
       }
-      focusView();
+      return true;
+    case Qt::Key_Up:
+    case Qt::Key_Down:
+    case Qt::Key_PageUp:
+    case Qt::Key_PageDown:
+      if (searchActive_) {
+        QCoreApplication::sendEvent(results_, ke);
+        return true;
+      }
+      return false;
+    default:
+      return false;
+    }
+  }
+  // The results list: typing continues in the search field.
+  if (o == results_) {
+    if (ke->key() == Qt::Key_Escape) {
+      closeSearch(true);
+      return true;
+    }
+    if ((ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter) && (ke->modifiers() & Qt::ControlModifier)) {
+      openResult(results_->currentIndex(), true);
+      return true;
+    }
+    const bool typing = !ke->text().isEmpty() && ke->text().at(0).isPrint() &&
+                        !(ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier));
+    if (typing || ke->key() == Qt::Key_Backspace) {
+      filter_->setFocus();
+      QCoreApplication::sendEvent(filter_, ke);
       return true;
     }
     return false;
   }
 
-  // Keys of the list itself. The filter field keeps Del, Ctrl+C and the rest for itself (handled above).
+  // Keys of the file list itself.
   const Qt::KeyboardModifiers mods = ke->modifiers();
   const int key = latinKey(ke);
   if (mods == Qt::ControlModifier) {
@@ -849,6 +1019,9 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     case Qt::Key_A:
       selectAllItems();
       return true;
+    case Qt::Key_F:
+      startSearch();
+      return true;
     default:
       return false;
     }
@@ -866,7 +1039,7 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   }
   switch (key) {
   case Qt::Key_Slash:
-    startFilter();
+    startSearch();
     return true;
   case Qt::Key_Delete:
     emit deleteRequested(false);

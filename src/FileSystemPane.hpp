@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <atomic>
+#include <memory>
 
 class QAbstractItemView;
 class QFileSystemModel;
@@ -19,6 +20,14 @@ class BreadcrumbBar;
 class QLabel;
 class QModelIndex;
 class QTimer;
+class ResultModel;
+class ResultDelegate;
+
+namespace mango::search {
+class Index;
+class Search;
+struct Snapshot;
+} // namespace mango::search
 
 struct GitInfo {
   QString root, branch;
@@ -39,7 +48,7 @@ public:
   void setGridMode(bool on);
   void setActive(bool on);
   void focusView();
-  void startFilter();
+  void startFilter(); // opens the search bar (kept under the old name for the command palette)
   void goUp();
   void renameCurrent();
   void newFolder();
@@ -81,6 +90,13 @@ private:
   void sendKey(int key);
   void renameWhenVisible(const QString &path, int attempts);
 
+  // Search
+  void startSearch();
+  void closeSearch(bool refocus);
+  void onSearchTextChanged(const QString &text);
+  void applySnapshot(const mango::search::Snapshot &snap);
+  void openResult(const QModelIndex &idx, bool reveal);
+
   QString path_;
   QString summary_;
   QString pendingSelect_;             // what to select and reveal after the directory has loaded
@@ -88,10 +104,11 @@ private:
   QFileSystemModel *model_;
   QTreeView *tree_;
   QListView *grid_;
-  QStackedWidget *stack_;
+  QListView *results_;
+  QStackedWidget *stack_; // 0 = list, 1 = grid, 2 = search results
   BreadcrumbBar *crumbs_;
   QLabel *branch_;
-  QLineEdit *filter_;
+  QLineEdit *filter_; // the search field
   QTimer *summaryTimer_;
   QHash<QString, QChar> git_;
   QHash<QString, qint64> dirSizes_; // path -> size; -1 unknown
@@ -99,5 +116,14 @@ private:
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
   bool gridMode_ = false;
+
+  ResultModel *resultModel_;
+  ResultDelegate *resultDelegate_;
+  std::shared_ptr<mango::search::Index> index_; // index of the folder where the search was started
+  std::unique_ptr<mango::search::Search> search_;
+  int searchGen_ = 0;         // results of an outdated query are dropped
+  bool searchActive_ = false; // the results page is shown
+  QString searchSummary_;
+
   friend class FileDelegate;
 };
