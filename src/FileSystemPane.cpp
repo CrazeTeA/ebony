@@ -10,6 +10,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QGuiApplication>
@@ -40,14 +41,15 @@ constexpr qint64 kSizeUnknown = -1;
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
 
-// Клавиша «как в латинской раскладке». Для кириллицы берём аппаратный код (xkb keycode),
-// чтобы Ctrl+C/V/X/L и h/j/k/l работали на любой раскладке.
+// The key "as on a Latin layout". The hardware code (xkb keycode) is used so that
+// Ctrl+A/C/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
 int latinKey(const QKeyEvent *ke) {
   const int k = ke->key();
   if (k >= Qt::Key_A && k <= Qt::Key_Z) {
     return k;
   }
   switch (ke->nativeScanCode()) {
+  case 38: return Qt::Key_A;
   case 54: return Qt::Key_C;
   case 53: return Qt::Key_X;
   case 55: return Qt::Key_V;
@@ -56,12 +58,13 @@ int latinKey(const QKeyEvent *ke) {
   case 44: return Qt::Key_J;
   case 45: return Qt::Key_K;
   case 46: return Qt::Key_L;
+  case 61: return Qt::Key_Slash;
   default: return k;
   }
 }
 
-// Рекурсивный размер каталога. Выполняется в пуле потоков.
-// Симлинки не разворачиваются; псевдо-ФС пропускаются.
+// Recursive size of a directory. Runs in a thread pool.
+// Symlinks are not followed; pseudo file systems are skipped.
 qint64 dirSize(const QString &path, const std::atomic<int> &gen, int myGen) {
   static const QStringList skip{QStringLiteral("/proc"), QStringLiteral("/sys"), QStringLiteral("/dev"),
                                 QStringLiteral("/run")};
@@ -78,7 +81,7 @@ qint64 dirSize(const QString &path, const std::atomic<int> &gen, int myGen) {
   while (it.hasNext()) {
     it.next();
     if ((++n & 255) == 0 && gen.load() != myGen) {
-      return kSizeCancelled; // проверка отмены раз в 256 записей
+      return kSizeCancelled; // cancellation is checked every 256 entries
     }
     const QFileInfo fi = it.fileInfo();
     if (!fi.isDir()) {
@@ -88,7 +91,7 @@ qint64 dirSize(const QString &path, const std::atomic<int> &gen, int myGen) {
   return total;
 }
 
-// Выполняется в пуле потоков. GUI не трогает.
+// Runs in a thread pool. Never touches the GUI.
 GitInfo queryGit(const QString &dir) {
   GitInfo gi;
   auto run = [&](const QStringList &args, QByteArray &out) {
@@ -113,7 +116,7 @@ GitInfo queryGit(const QString &dir) {
            out)) {
     return gi;
   }
-  // Запись: "XY path\0"
+  // Record: "XY path\0"
   for (const QByteArray &rec : out.split('\0')) {
     if (rec.size() < 4) {
       continue;
@@ -126,7 +129,7 @@ GitInfo queryGit(const QString &dir) {
                                              : QLatin1Char('M');
     const QString abs = gi.root + QLatin1Char('/') + QString::fromUtf8(rec.mid(3));
     gi.status.insert(abs, s);
-    // Помечаем родительские каталоги, чтобы видеть «грязные» папки.
+    // Mark the parent directories too, so that "dirty" folders are visible.
     qsizetype i = abs.lastIndexOf(QLatin1Char('/'));
     while (i > gi.root.size()) {
       gi.status.insert(abs.left(i), QLatin1Char('M'));
@@ -136,9 +139,9 @@ GitInfo queryGit(const QString &dir) {
   return gi;
 }
 
-// Модель файлов с безопасным Drag and Drop. Стандартный QFileSystemModel при сбросе копирует и
-// переносит файлы синхронно в GUI-потоке; здесь модель ничего не трогает, а только сообщает панели,
-// что и куда сброшено. Саму работу делает очередь операций (прогресс, пауза, отмена).
+// File model with safe Drag and Drop. The stock QFileSystemModel copies and moves files synchronously
+// on the GUI thread when something is dropped; here the model touches nothing and only reports to the pane
+// what was dropped and where. The work itself is done by the operation queue (progress, pause, cancel).
 class PaneModel : public QFileSystemModel {
 public:
   using QFileSystemModel::QFileSystemModel;
@@ -152,7 +155,7 @@ public:
     return Qt::CopyAction | Qt::MoveAction | Qt::LinkAction;
   }
 
-  // Строка в режиме SelectRows состоит из нескольких колонок: принимаем сброс на папку в любой из них.
+  // A row in SelectRows mode consists of several columns: accept a drop on a folder in any of them.
   Qt::ItemFlags flags(const QModelIndex &idx) const override {
     Qt::ItemFlags f = QFileSystemModel::flags(idx);
     if (idx.isValid() && idx.column() != 0 && isDir(idx)) {
@@ -183,12 +186,12 @@ public:
       return false;
     }
     onDrop(paths, QDir::cleanPath(dest), action);
-    return true; // событие принято; строки из модели при этом не удаляются (removeRows не реализован)
+    return true; // the event is accepted; rows are not removed from the model (removeRows is not implemented)
   }
 };
 } // namespace
 
-// Делегат: иконка по типу + имя + git-метка справа; размеры в десятичных единицах.
+// Delegate: icon by type + name + git tag on the right; sizes in decimal units.
 class FileDelegate : public QStyledItemDelegate {
 public:
   FileDelegate(const FileSystemPane *pane, QFileSystemModel *m)
@@ -198,7 +201,7 @@ public:
     return {o.rect.width(), mango::theme::metrics::rowHeight};
   }
 
-  // Редактор переименования: выделяем имя без расширения (для файлов).
+  // Rename editor: select the name without the extension (for files).
   void setEditorData(QWidget *ed, const QModelIndex &idx) const override {
     QStyledItemDelegate::setEditorData(ed, idx);
     if (auto *le = qobject_cast<QLineEdit *>(ed)) {
@@ -208,7 +211,7 @@ public:
     }
   }
 
-  // Редактор не закрывает иконку: сдвигаем вправо.
+  // The editor must not cover the icon: shift it to the right.
   void updateEditorGeometry(QWidget *ed, const QStyleOptionViewItem &o, const QModelIndex &) const override {
     ed->setGeometry(o.rect.adjusted(32, 1, -4, -1));
   }
@@ -260,7 +263,7 @@ public:
       p->setPen(textDim);
       p->drawText(r.adjusted(4, 0, -8, 0), Qt::AlignVCenter | Qt::AlignRight, sz);
     } else {
-      // Дата и время в фиксированном формате; колонка шире текста, чтобы не упираться в скроллбар.
+      // Date and time in a fixed format; the column is wider than the text so it does not touch the scrollbar.
       const QModelIndex nameIdx = idx.sibling(idx.row(), 0);
       p->setPen(textDim);
       p->drawText(r.adjusted(10, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
@@ -277,14 +280,14 @@ private:
 FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   setObjectName(QStringLiteral("Surface"));
   sizePool_.setMaxThreadCount(1);
-  auto *paneModel = new PaneModel(this); // сканирует ФС в своём потоке + inotify
+  auto *paneModel = new PaneModel(this); // scans the file system in its own thread + inotify
   model_ = paneModel;
   model_->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
   model_->setNameFilterDisables(false);
-  model_->setReadOnly(false); // нужно для переименования, mkdir и флагов Drag and Drop
+  model_->setReadOnly(false); // needed for rename, mkdir and the Drag and Drop flags
 
-  // Сброс файлов на панель: отсеиваем бессмысленное (уже лежит в этой папке, папка в саму себя)
-  // и отдаём остальное окну, которое ставит задачу в очередь. Если делать нечего — молчим.
+  // Files dropped on the pane: drop what makes no sense (already in this folder, a folder into itself)
+  // and hand the rest to the window, which queues the job. If there is nothing to do, stay silent.
   paneModel->onDrop = [this](const QStringList &paths, const QString &dest, Qt::DropAction action) {
     QStringList ok;
     for (const QString &raw : paths) {
@@ -303,7 +306,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
     }
   };
 
-  summaryTimer_ = new QTimer(this); // коалесцирует частые обновления статуса
+  summaryTimer_ = new QTimer(this); // coalesces frequent status updates
   summaryTimer_->setSingleShot(true);
   summaryTimer_->setInterval(60);
   connect(summaryTimer_, &QTimer::timeout, this, &FileSystemPane::updateSummary);
@@ -330,7 +333,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   tree_->header()->resizeSection(3, 168);
   tree_->setColumnHidden(2, true);
   grid_->setViewMode(QListView::IconMode);
-  grid_->setMovement(QListView::Static); // в режиме иконок по умолчанию они «ползают»; нужен именно Drag and Drop
+  grid_->setMovement(QListView::Static); // in icon mode items "float" by default; we need real Drag and Drop
   grid_->setResizeMode(QListView::Adjust);
   grid_->setGridSize({96, 84});
   grid_->setIconSize({40, 40});
@@ -341,16 +344,16 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   const QList<QAbstractItemView *> views{tree_, grid_};
   for (QAbstractItemView *v : views) {
     v->setFrameShape(QFrame::NoFrame);
-    // Иначе двойной клик и любая буква запускают редактирование (ломает открытие и vim-клавиши).
-    // Переименование запускается только вручную: F2 -> renameCurrent().
+    // Otherwise a double click and any letter start editing (breaks opening and the vim keys).
+    // Renaming is started manually only: F2 -> renameCurrent().
     v->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    // Drag and Drop: тянуть файлы наружу и принимать их. По умолчанию копирование,
-    // Shift = перенос, Ctrl+Shift = ссылка (это делает сам Qt по модификаторам).
+    // Drag and Drop: drag files out and accept them. Copy by default,
+    // Shift = move, Ctrl+Shift = link (Qt does this itself based on the modifiers).
     v->setDragDropMode(QAbstractItemView::DragDrop);
     v->setDefaultDropAction(Qt::CopyAction);
     v->setDropIndicatorShown(true);
     v->installEventFilter(this);
-    v->viewport()->installEventFilter(this); // контекстное меню приходит в viewport
+    v->viewport()->installEventFilter(this); // the context menu event arrives at the viewport
     connect(v, &QAbstractItemView::activated, this, &FileSystemPane::openIndex);
     connect(v->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &c) {
       if (c.isValid()) {
@@ -370,7 +373,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   branch_ = new QLabel;
   branch_->setStyleSheet(QStringLiteral("color:%1;").arg(mango::theme::accent.name()));
   filter_ = new QLineEdit;
-  filter_->setPlaceholderText(tr("/ фильтр"));
+  filter_->setPlaceholderText(tr("/ filter"));
   filter_->hide();
   filter_->installEventFilter(this);
   connect(filter_, &QLineEdit::textChanged, this, [this](const QString &t) {
@@ -399,7 +402,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
       refreshGit();
       scanDirSizes();
       summaryTimer_->start();
-      // Финальная попытка восстановить позицию: каталог загружен и отсортирован.
+      // Final attempt to restore the position: the directory is loaded and sorted.
       QTimer::singleShot(0, this, [this] { tryRestore(true); });
     }
   });
@@ -409,17 +412,17 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
 }
 
 FileSystemPane::~FileSystemPane() {
-  ++scanGen_;              // отменяем текущий подсчёт размеров
-  sizePool_.waitForDone(); // поток не должен пережить панель
+  ++scanGen_;              // cancel the current size scan
+  sizePool_.waitForDone(); // the worker thread must not outlive the pane
 }
 
 QAbstractItemView *FileSystemPane::view() const {
   return gridMode_ ? static_cast<QAbstractItemView *>(grid_) : static_cast<QAbstractItemView *>(tree_);
 }
 
-// Что выделить в newPath после перехода из oldPath.
-// Если newPath — предок oldPath, это подкаталог, из которого мы вышли.
-// Иначе — элемент, выбранный в newPath при прошлом посещении.
+// What to select in newPath after moving there from oldPath.
+// If newPath is an ancestor of oldPath, it is the subdirectory we came out of.
+// Otherwise it is the item that was selected in newPath on the previous visit.
 QString FileSystemPane::restoreTargetFor(const QString &newPath, const QString &oldPath) const {
   const QString base = newPath.endsWith(QLatin1Char('/')) ? newPath : newPath + QLatin1Char('/');
   if (oldPath.startsWith(base)) {
@@ -442,11 +445,11 @@ void FileSystemPane::setPath(const QString &dir) {
   if (!oldPath.isEmpty() && oldPath != newPath) {
     const QString cur = currentFile();
     if (!cur.isEmpty()) {
-      lastChild_.insert(oldPath, cur); // запоминаем, где стояли, уходя из папки
+      lastChild_.insert(oldPath, cur); // remember where we were when leaving the folder
     }
     pendingSelect_ = restoreTargetFor(newPath, oldPath);
   }
-  ++scanGen_; // отмена подсчёта размеров для прежней папки
+  ++scanGen_; // cancel the size scan of the previous folder
   path_ = newPath;
   filter_->clear();
   filter_->hide();
@@ -458,12 +461,12 @@ void FileSystemPane::setPath(const QString &dir) {
   refreshGit();
   summaryTimer_->start();
   emit pathChanged(path_);
-  // Для уже загруженных каталогов directoryLoaded может не прийти: пробуем сразу.
+  // directoryLoaded may not arrive for directories that are already loaded: try right away.
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
 }
 
-// Выделяет и центрирует pendingSelect_, когда элемент уже есть в модели.
-// final=true — последняя попытка (после directoryLoaded): цель сбрасывается в любом случае.
+// Selects and centers pendingSelect_ once the item is already in the model.
+// final=true is the last attempt (after directoryLoaded): the target is dropped in any case.
 void FileSystemPane::tryRestore(bool final) {
   if (pendingSelect_.isEmpty()) {
     return;
@@ -482,13 +485,13 @@ void FileSystemPane::tryRestore(bool final) {
 
 void FileSystemPane::refreshGit() {
   if (gitWatcher_.isRunning()) {
-    return; // коалесцируем: не копим задачи
+    return; // coalesce: do not pile up jobs
   }
   gitWatcher_.setFuture(QtConcurrent::run(queryGit, path_));
 }
 
-// Фоновый подсчёт размеров папок текущего каталога (один поток, с отменой).
-// Результаты кэшируются в dirSizes_; пока значения нет, делегат рисует «…».
+// Background computation of folder sizes for the current directory (one thread, cancellable).
+// Results are cached in dirSizes_; until a value is known the delegate draws "…".
 void FileSystemPane::scanDirSizes() {
   const int gen = ++scanGen_;
   QStringList dirs;
@@ -503,7 +506,7 @@ void FileSystemPane::scanDirSizes() {
   if (dirs.isEmpty()) {
     return;
   }
-  // QThreadPool::start: результат не нужен, поэтому без QFuture (QtConcurrent::run помечен nodiscard).
+  // QThreadPool::start: no result is needed, hence no QFuture (QtConcurrent::run is nodiscard).
   sizePool_.start([this, dirs, gen] {
     for (const QString &d : dirs) {
       if (scanGen_.load() != gen) {
@@ -526,7 +529,7 @@ void FileSystemPane::scanDirSizes() {
   });
 }
 
-// Статусная строка: число элементов и суммарный размер выделенных файлов.
+// Status line: number of items and the total size of the selected files.
 void FileSystemPane::updateSummary() {
   const int count = model_->rowCount(view()->rootIndex());
   int selected = 0;
@@ -541,9 +544,9 @@ void FileSystemPane::updateSummary() {
       bytes += model_->size(i);
     }
   }
-  summary_ = tr("Элементов: %1").arg(count);
+  summary_ = tr("Items: %1").arg(count);
   if (selected > 0) {
-    summary_ += QStringLiteral(" · ") + tr("Выбрано: %1 (%2)").arg(selected).arg(mango::format::size(bytes));
+    summary_ += QStringLiteral(" · ") + tr("Selected: %1 (%2)").arg(selected).arg(mango::format::size(bytes));
   }
   emit summaryChanged(summary_);
 }
@@ -580,16 +583,16 @@ void FileSystemPane::renameCurrent() {
 }
 
 void FileSystemPane::newFolder() {
-  QString name = tr("Новая папка");
+  QString name = tr("New folder");
   const QDir d(path_);
   for (int n = 2; d.exists(name); ++n) {
-    name = tr("Новая папка %1").arg(n);
+    name = tr("New folder %1").arg(n);
   }
   const QModelIndex idx = model_->mkdir(view()->rootIndex(), name);
   if (!idx.isValid()) {
     return;
   }
-  // Индекс появляется в представлении чуть позже: запускаем редактор отложенно.
+  // The index shows up in the view a bit later: start the editor deferred.
   QTimer::singleShot(0, this, [this, pidx = QPersistentModelIndex(idx)] {
     if (pidx.isValid()) {
       const QModelIndex i = pidx;
@@ -598,6 +601,45 @@ void FileSystemPane::newFolder() {
       view()->edit(i);
     }
   });
+}
+
+// New empty file with a unique name. The model learns about it through inotify with a small delay,
+// so the rename editor is started as soon as the item appears in the list.
+void FileSystemPane::newFile() {
+  if (!filter_->text().isEmpty()) {
+    filter_->clear(); // otherwise the new file might not match the filter and stay invisible
+  }
+  const QDir d(path_);
+  QString name = tr("New file");
+  for (int n = 2; d.exists(name); ++n) {
+    name = tr("New file %1").arg(n);
+  }
+  QFile f(d.filePath(name));
+  if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+    emit message(tr("Could not create file: %1").arg(f.errorString()));
+    return;
+  }
+  f.close();
+  renameWhenVisible(d.filePath(name), 40);
+}
+
+void FileSystemPane::renameWhenVisible(const QString &path, int attempts) {
+  const QModelIndex idx = model_->index(path);
+  if (idx.isValid() && idx.parent() == view()->rootIndex()) {
+    const QModelIndex name = idx.siblingAtColumn(0);
+    view()->setCurrentIndex(name);
+    view()->scrollTo(name);
+    view()->edit(name);
+    return;
+  }
+  if (attempts > 0) { // up to ~2 seconds
+    QTimer::singleShot(50, this, [this, path, attempts] { renameWhenVisible(path, attempts - 1); });
+  }
+}
+
+void FileSystemPane::selectAllItems() {
+  view()->selectAll();
+  view()->setFocus();
 }
 
 void FileSystemPane::openIndex(const QModelIndex &i) {
@@ -625,7 +667,7 @@ void FileSystemPane::setActive(bool on) {
     return;
   }
   setProperty("active", on);
-  style()->unpolish(this); // перечитать QSS по динамическому свойству
+  style()->unpolish(this); // re-read the QSS for the dynamic property
   style()->polish(this);
   update();
 }
@@ -642,8 +684,10 @@ void FileSystemPane::sendKey(int key) {
   QCoreApplication::sendEvent(view(), &press);
 }
 
-// Контекстное меню. Правый клик уже выделил элемент под курсором (это делает сам QAbstractItemView),
-// поэтому действия работают с текущим выделением — так же, как горячие клавиши.
+// Context menu. A right click has already selected the item under the cursor (QAbstractItemView does that),
+// so the actions work on the current selection, just like the keyboard shortcuts.
+// Folder commands are always reachable: on empty space they are in the root of the menu, on an item they are
+// in the "This folder" submenu (a long list may leave no empty space to click on).
 void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &globalPos) {
   using namespace mango::theme;
   QAbstractItemView *v = view();
@@ -652,34 +696,37 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     v->setCurrentIndex(hit);
   }
 
+  // Menu and submenu: rounded corners (no system frame, translucent window background), theme colors.
+  const auto styleMenu = [](QMenu &m) {
+    m.setWindowFlags(m.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+    m.setAttribute(Qt::WA_TranslucentBackground);
+    m.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+                                   "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
+                                   "QMenu::item:selected{background:%2;}"
+                                   "QMenu::item:disabled{color:%4;}"
+                                   "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
+                        .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+  };
   QMenu menu(this);
-  // Скруглённые углы: без системной рамки и с прозрачным фоном окна.
-  menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
-  menu.setAttribute(Qt::WA_TranslucentBackground);
-  menu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
-                                    "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
-                                    "QMenu::item:selected{background:%2;}"
-                                    "QMenu::item:disabled{color:%4;}"
-                                    "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
-                         .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+  styleMenu(menu);
 
   const QMimeData *md = QGuiApplication::clipboard()->mimeData();
   const bool canPaste = md != nullptr && md->hasUrls();
 
-  const auto add = [&](const QString &lbl, const QString &key, bool enabled, auto fn) {
+  const auto add = [this](QMenu &m, const QString &lbl, const QString &key, bool enabled, auto fn) {
     QString caption = lbl;
     if (!key.isEmpty()) {
-      caption += QLatin1Char('\t'); // всё после табуляции Qt рисует как подсказку клавиш справа
+      caption += QLatin1Char('\t'); // Qt draws everything after the tab as a key hint on the right
       caption += key;
     }
-    QAction *a = menu.addAction(caption);
+    QAction *a = m.addAction(caption);
     a->setEnabled(enabled);
     connect(a, &QAction::triggered, this, fn);
   };
 
   const auto copyPaths = [this](const QStringList &paths) {
     QGuiApplication::clipboard()->setText(paths.join(QLatin1Char('\n')));
-    emit message(paths.size() == 1 ? tr("Путь скопирован") : tr("Пути скопированы: %1").arg(paths.size()));
+    emit message(paths.size() == 1 ? tr("Path copied") : tr("Paths copied: %1").arg(paths.size()));
   };
 
   if (hit.isValid()) {
@@ -689,7 +736,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     const QStringList sel = selectedPaths();
     const bool multi = sel.size() > 1;
 
-    add(tr("Открыть"), tr("Enter"), true, [this, target, isDir] {
+    add(menu, tr("Open"), tr("Enter"), true, [this, target, isDir] {
       if (isDir) {
         setPath(target);
       } else {
@@ -697,30 +744,50 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
       }
     });
     if (isDir && !multi) {
-      add(tr("Открыть в новой вкладке"), QString(), true, [this, target] { emit openInNewTabRequested(target); });
-      add(tr("Открыть в другой панели"), QString(), true, [this, target] { emit openInOtherPaneRequested(target); });
+      add(menu, tr("Open in new tab"), QString(), true, [this, target] { emit openInNewTabRequested(target); });
+      add(menu, tr("Open in other pane"), QString(), true, [this, target] { emit openInOtherPaneRequested(target); });
+      add(menu, tr("Open in terminal"), QString(), true, [this, target] { emit openTerminalRequested(target); });
     }
     menu.addSeparator();
-    add(tr("Вырезать"), QStringLiteral("Ctrl+X"), true, [this] { emit cutRequested(); });
-    add(tr("Копировать"), QStringLiteral("Ctrl+C"), true, [this] { emit copyRequested(); });
-    add(tr("Вставить"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
+    add(menu, tr("Cut"), QStringLiteral("Ctrl+X"), true, [this] { emit cutRequested(); });
+    add(menu, tr("Copy"), QStringLiteral("Ctrl+C"), true, [this] { emit copyRequested(); });
+    add(menu, tr("Paste"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
     menu.addSeparator();
-    add(tr("Переименовать"), QStringLiteral("F2"), !multi, [this] { renameCurrent(); });
-    add(tr("Копировать путь"), QString(), true, [copyPaths, sel] { copyPaths(sel); });
+    add(menu, tr("Rename"), QStringLiteral("F2"), !multi, [this] { renameCurrent(); });
+    add(menu, tr("Copy path"), QString(), true, [copyPaths, sel] { copyPaths(sel); });
     menu.addSeparator();
-    add(tr("В корзину"), QStringLiteral("Del"), true, [this] { emit deleteRequested(false); });
-    add(tr("Удалить навсегда"), QStringLiteral("Shift+Del"), true, [this] { emit deleteRequested(true); });
-  } else {
-    add(tr("Новая папка"), QStringLiteral("Ctrl+Shift+N"), true, [this] { newFolder(); });
+    add(menu, tr("Move to trash"), QStringLiteral("Del"), true, [this] { emit deleteRequested(false); });
+    add(menu, tr("Delete permanently"), QStringLiteral("Shift+Del"), true, [this] { emit deleteRequested(true); });
     menu.addSeparator();
-    add(tr("Вставить"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
-    add(tr("Вставить как ссылки"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
-    menu.addSeparator();
-    add(tr("Закладка для этой папки"), keymap::hint(QStringLiteral("bookmark")), true,
+
+    // Commands of the current folder (for when the list leaves nowhere to click outside the items).
+    QMenu *sub = menu.addMenu(tr("This folder"));
+    styleMenu(*sub);
+    add(*sub, tr("New folder"), QStringLiteral("Ctrl+Shift+N"), true, [this] { newFolder(); });
+    add(*sub, tr("New file"), QStringLiteral("Ctrl+N"), true, [this] { newFile(); });
+    add(*sub, tr("Select all"), QStringLiteral("Ctrl+A"), true, [this] { selectAllItems(); });
+    sub->addSeparator();
+    add(*sub, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
+    add(*sub, tr("Paste as symlinks"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
+    add(*sub, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
         [this] { emit bookmarkRequested(); });
-    add(tr("Открыть в новой вкладке"), keymap::hint(QStringLiteral("newTab")), true,
+    add(*sub, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
+  } else {
+    add(menu, tr("New folder"), QStringLiteral("Ctrl+Shift+N"), true, [this] { newFolder(); });
+    add(menu, tr("New file"), QStringLiteral("Ctrl+N"), true, [this] { newFile(); });
+    menu.addSeparator();
+    add(menu, tr("Paste"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
+    add(menu, tr("Paste as symlinks"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
+    menu.addSeparator();
+    add(menu, tr("Select all"), QStringLiteral("Ctrl+A"), true, [this] { selectAllItems(); });
+    menu.addSeparator();
+    add(menu, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
+    menu.addSeparator();
+    add(menu, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
+        [this] { emit bookmarkRequested(); });
+    add(menu, tr("Open in new tab"), keymap::hint(QStringLiteral("newTab")), true,
         [this] { emit openInNewTabRequested(path_); });
-    add(tr("Копировать путь папки"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
+    add(menu, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
   }
   menu.exec(globalPos);
 }
@@ -733,7 +800,7 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     auto *ce = static_cast<QContextMenuEvent *>(e);
     QPoint vp = ce->pos();
     QPoint global = ce->globalPos();
-    if (ce->reason() == QContextMenuEvent::Keyboard) { // клавиша Menu: показываем у текущего элемента
+    if (ce->reason() == QContextMenuEvent::Keyboard) { // the Menu key: show the menu at the current item
       const QModelIndex c = view()->currentIndex();
       if (c.isValid()) {
         vp = view()->visualRect(c).center();
@@ -758,17 +825,32 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     }
     return false;
   }
-  // Сюда попадают только клавиши, нажатые при фокусе в списке; поле переименования
-  // и фильтр получают события сами, поэтому Del/Ctrl+C в них работают как текст.
+
+  // Keys of the list itself. The filter field keeps Del, Ctrl+C and the rest for itself (handled above).
   const Qt::KeyboardModifiers mods = ke->modifiers();
   const int key = latinKey(ke);
   if (mods == Qt::ControlModifier) {
     switch (key) {
-    case Qt::Key_C: emit copyRequested(); return true;
-    case Qt::Key_X: emit cutRequested(); return true;
-    case Qt::Key_V: emit pasteRequested(); return true;
-    case Qt::Key_L: crumbs_->startEdit(); return true; // ввод пути вручную
-    default: return false;
+    case Qt::Key_C:
+      emit copyRequested();
+      return true;
+    case Qt::Key_X:
+      emit cutRequested();
+      return true;
+    case Qt::Key_V:
+      emit pasteRequested();
+      return true;
+    case Qt::Key_L:
+      crumbs_->startEdit();
+      return true;
+    case Qt::Key_N:
+      newFile();
+      return true;
+    case Qt::Key_A:
+      selectAllItems();
+      return true;
+    default:
+      return false;
     }
   }
   if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_N) {
@@ -783,12 +865,28 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     return false;
   }
   switch (key) {
-  case Qt::Key_Delete: emit deleteRequested(false); return true;
-  case Qt::Key_F2: renameCurrent(); return true;
-  case Qt::Key_J: sendKey(Qt::Key_Down); return true; // Vim-навигация
-  case Qt::Key_K: sendKey(Qt::Key_Up); return true;
+  case Qt::Key_Slash:
+    startFilter();
+    return true;
+  case Qt::Key_Delete:
+    emit deleteRequested(false);
+    return true;
+  case Qt::Key_F2:
+    renameCurrent();
+    return true;
+  case Qt::Key_F4:
+    emit openTerminalRequested(path_);
+    return true;
+  case Qt::Key_J: // Vim-style navigation
+    sendKey(Qt::Key_Down);
+    return true;
+  case Qt::Key_K:
+    sendKey(Qt::Key_Up);
+    return true;
   case Qt::Key_H:
-  case Qt::Key_Backspace: goUp(); return true;
+  case Qt::Key_Backspace:
+    goUp();
+    return true;
   case Qt::Key_L: {
     const auto i = view()->currentIndex();
     if (i.isValid()) {
@@ -796,7 +894,8 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     }
     return true;
   }
-  default: break;
+  default:
+    break;
   }
   return false;
 }

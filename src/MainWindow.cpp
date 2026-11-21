@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QProcess>
 #include <QPushButton>
 #include <QSettings>
 #include <QShortcut>
@@ -35,8 +36,8 @@
 #include <cmath>
 
 namespace {
-// Выполняется в пуле потоков: QStorageInfo делает statvfs, а на зависшем
-// сетевом монтировании это может блокировать, поэтому не в GUI-потоке.
+// Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
+// network mount, so it must stay off the GUI thread.
 DriveList listDrives() {
   static const QStringList skip{QStringLiteral("/boot"), QStringLiteral("/efi"),
                                 QStringLiteral("/var"),  QStringLiteral("/usr"),
@@ -49,7 +50,7 @@ DriveList listDrives() {
     if (!v.isValid() || !v.isReady()) {
       continue;
     }
-    // Только реальные блочные устройства (ext4, btrfs, ntfs3, fuseblk, vfat...).
+    // Real block devices only (ext4, btrfs, ntfs3, fuseblk, vfat...).
     const QString dev = QString::fromUtf8(v.device());
     if (!dev.startsWith(QLatin1String("/dev/")) || dev.startsWith(QLatin1String("/dev/loop")) ||
         dev.startsWith(QLatin1String("/dev/zram"))) {
@@ -57,7 +58,7 @@ DriveList listDrives() {
     }
     const QString root = v.rootPath();
     if (root == QLatin1String("/")) {
-      continue; // корень уже есть в секции «Система»
+      continue; // the root is already in the "System" section
     }
     bool system = false;
     for (const QString &s : skip) {
@@ -92,9 +93,8 @@ const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
 constexpr int kMaxRecents = 20;
 constexpr int kMaxHistory = 200;
 
-// Ширина превью: ~20% области контента, но 240..420 px. Пока пользователь не
-// потянул разделитель мышью (свойство userSized), пересчитывается при каждом ресайзе;
-// весь остальной прирост ширины достаётся основной панели.
+// Preview width: ~20% of the content area, but 240..420 px. Until the user drags the splitter
+// (property userSized) it is recomputed on every resize; all other width goes to the main panel.
 void fitPreview(QSplitter *root, const QWidget *preview) {
   if (root->property("userSized").toBool() || preview->isHidden()) {
     return;
@@ -107,7 +107,7 @@ void fitPreview(QSplitter *root, const QWidget *preview) {
   root->setSizes({total - pw, pw});
 }
 
-// Единый вид контекстных меню: скруглённые углы, цвета темы (читаются в момент показа).
+// One look for all context menus: rounded corners, theme colors (read at the moment of showing).
 void styleMenu(QMenu &menu) {
   using namespace mango::theme;
   menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
@@ -120,15 +120,16 @@ void styleMenu(QMenu &menu) {
                          .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
 }
 
-// Анимация смены темы: поверх окна лежит снимок старого вида, а новый вид проступает сквозь него.
-// Стиль берётся у новой темы (поле reveal): круг из угла с названием темы, «матрица» из точек
-// или вертикальная развёртка.
+// Theme change animation: a snapshot of the old look lies on top of the window and the new look shows
+// through it. The style comes from the new theme (field reveal): a circle from the corner with the theme
+// name, a "matrix" of dots, or a vertical wipe.
 class ThemeReveal : public QWidget {
 public:
   ThemeReveal(QWidget *host, const QPixmap &snap, const QPoint &origin)
       : QWidget(host), snap_(snap), origin_(origin) {
     setAttribute(Qt::WA_TransparentForMouseEvents);
-    // Глобальный QSS красит фон всем QWidget: без этого дыра показывала бы цвет фона, а не интерфейс.
+    // The global QSS paints the background of every QWidget: without this the hole would show the
+    // background color instead of the interface.
     setStyleSheet(QStringLiteral("background:transparent;"));
     setGeometry(host->rect());
     const QRect r = host->rect();
@@ -146,7 +147,7 @@ public:
     connect(anim_, &QAbstractAnimation::finished, this, &QObject::deleteLater);
   }
 
-  // Вызывается после применения темы: стиль анимации задаёт уже новая тема.
+  // Called after the theme is applied: the animation style is set by the new theme.
   void start() {
     using mango::theme::RevealStyle;
     style_ = mango::theme::revealStyle;
@@ -181,10 +182,10 @@ protected:
   }
 
 private:
-  static constexpr double kBand = 160.0; // ширина кромки из точек
-  static constexpr int kCell = 12;       // шаг матрицы точек
+  static constexpr double kBand = 160.0; // width of the dotted edge
+  static constexpr int kCell = 12;       // step of the dot matrix
 
-  // Старый вид остаётся только снаружи круга радиуса progress_.
+  // The old look stays only outside the circle of radius progress_.
   void drawOutsideCircle(QPainter &p) {
     QPainterPath area;
     area.addRect(rect());
@@ -206,7 +207,7 @@ private:
     }
   }
 
-  // Матрица точек: на кромке волны точки уменьшаются от полного размера (снаружи) до нуля (внутри).
+  // Dot matrix: at the wave edge the dots shrink from full size (outside) to zero (inside).
   void paintDots(QPainter &p) {
     drawOutsideCircle(p);
     const double inner = progress_ - kBand;
@@ -223,14 +224,14 @@ private:
         if (d > progress_ || d < inner) {
           continue;
         }
-        const double s = (d - inner) / kBand; // 0 — внутренняя кромка, 1 — внешняя
+        const double s = (d - inner) / kBand; // 0 = inner edge, 1 = outer edge
         const double rr = kCell * 0.5 * s;
         p.drawEllipse(c, rr, rr);
       }
     }
   }
 
-  // Старый вид уходит вправо: слева уже новая тема, граница отмечена акцентной линией.
+  // The old look moves out to the right: the new theme is already on the left, the border is an accent line.
   void paintWipe(QPainter &p) {
     const double x = progress_;
     p.setClipRect(QRectF(x, 0, width() - x, height()));
@@ -247,18 +248,18 @@ private:
   QVariantAnimation *anim_;
   mango::theme::RevealStyle style_ = mango::theme::RevealStyle::Circle;
   double maxR_ = 0.0;
-  double progress_ = 0.0; // радиус волны (круг, точки) или позиция границы по X (развёртка)
+  double progress_ = 0.0; // wave radius (circle, dots) or border X position (wipe)
 };
 } // namespace
 
 MainWindow::MainWindow() {
-  setStyleSheet(mango::theme::styleSheet()); // квалифицировано: иначе это QWidget::styleSheet()
+  setStyleSheet(mango::theme::styleSheet()); // qualified: otherwise this is QWidget::styleSheet()
   resize(1200, 720);
-  loadStore(); // закладки и недавние нужны уже при первой сборке сайдбара
+  loadStore(); // bookmarks and recents are needed already at the first sidebar build
 
   sidebar_ = new Sidebar;
 
-  // Две области с вкладками; каждая новая вкладка проходит через wirePane().
+  // Two areas with tabs; every new tab goes through wirePane().
   const auto wire = [this](FileSystemPane *p) { wirePane(p); };
   areaL_ = new TabbedPane(wire);
   areaR_ = new TabbedPane(wire);
@@ -268,7 +269,7 @@ MainWindow::MainWindow() {
   rebuildSidebar();
 
   for (TabbedPane *a : {areaL_, areaR_}) {
-    // Вкладка переключилась: если это активная область (или активная вкладка закрыта) — следуем за ней.
+    // The tab changed: if this is the active area (or the active tab was closed), follow it.
     connect(a, &TabbedPane::currentPaneChanged, this, [this, a](FileSystemPane *p) {
       const TabbedPane *cur = areaOf(active_);
       if (cur == nullptr || cur == a) {
@@ -291,10 +292,10 @@ MainWindow::MainWindow() {
     active_->setPath(p);
     active_->focusView();
   });
-  // Файлы, брошенные на место, закладку или диск в сайдбаре.
+  // Files dropped on a place, bookmark or drive in the sidebar.
   connect(sidebar_, &Sidebar::filesDropped, this, &MainWindow::handleDrop);
 
-  // Контекстное меню сайдбара (правый клик по месту, закладке или диску).
+  // Sidebar context menu (right click on a place, bookmark or drive).
   sidebar_->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(sidebar_, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
     const QPoint vp = sidebar_->viewport()->mapFrom(sidebar_, pos);
@@ -304,19 +305,19 @@ MainWindow::MainWindow() {
     }
     const QString path = it->data(Qt::UserRole).toString();
     if (path.isEmpty()) {
-      return; // заголовок секции
+      return; // section header
     }
     QMenu menu(this);
     styleMenu(menu);
-    menu.addAction(tr("Открыть"), this, [this, path] {
+    menu.addAction(tr("Open"), this, [this, path] {
       active_->setPath(path);
       active_->focusView();
     });
-    menu.addAction(tr("Открыть в новой вкладке"), this, [this, path] {
+    menu.addAction(tr("Open in new tab"), this, [this, path] {
       TabbedPane *a = areaOf(active_);
       (a != nullptr ? a : areaL_)->addTab(path);
     });
-    menu.addAction(tr("Открыть в другой панели"), this, [this, path] {
+    menu.addAction(tr("Open in other pane"), this, [this, path] {
       TabbedPane *from = areaOf(active_);
       if (!areaR_->isVisible()) {
         toggleDual();
@@ -325,25 +326,26 @@ MainWindow::MainWindow() {
       other->current()->setPath(path);
       other->current()->focusView();
     });
+    menu.addAction(tr("Open terminal here"), this, [this, path] { openTerminal(path); });
     menu.addSeparator();
-    menu.addAction(tr("Копировать путь"), this, [this, path] {
+    menu.addAction(tr("Copy path"), this, [this, path] {
       QGuiApplication::clipboard()->setText(path);
-      banner_->showInfo(tr("Путь скопирован"), 2000);
+      banner_->showInfo(tr("Path copied"), 2000);
     });
     if (bookmarks_.contains(path)) {
-      menu.addAction(tr("Убрать из закладок"), this, [this, path] {
+      menu.addAction(tr("Remove bookmark"), this, [this, path] {
         bookmarks_.removeAll(path);
         saveStore();
         rebuildSidebar();
         registerBookmarks();
-        banner_->showInfo(tr("Закладка удалена"), 2000);
+        banner_->showInfo(tr("Bookmark removed"), 2000);
       });
     }
     menu.exec(sidebar_->viewport()->mapToGlobal(vp));
   });
 
-  // Сайдбар вне сплиттера: иначе fixedWidth оставляет пустую полосу.
-  // Превью держит свою ширину (stretch 0), весь прирост окна уходит основной панели (stretch 1).
+  // The sidebar stays outside the splitter: otherwise fixedWidth leaves an empty strip.
+  // The preview keeps its own width (stretch 0); all window growth goes to the main panel (stretch 1).
   root_ = new QSplitter;
   root_->addWidget(panes_);
   root_->addWidget(preview_);
@@ -351,10 +353,10 @@ MainWindow::MainWindow() {
   root_->setStretchFactor(1, 0);
   root_->setChildrenCollapsible(false);
   root_->setHandleWidth(6);
-  // splitterMoved испускается только при перетаскивании мышью, но не от setSizes().
+  // splitterMoved is emitted only by mouse dragging, not by setSizes().
   connect(root_, &QSplitter::splitterMoved, this, [this] { root_->setProperty("userSized", true); });
 
-  // Очередь операций и её панель: между основной областью и статусной строкой.
+  // The operation queue and its panel: between the main area and the status bar.
   queue_ = new OperationQueue(this);
   ops_ = new OperationsPanel(queue_);
 
@@ -374,19 +376,30 @@ MainWindow::MainWindow() {
   setCentralWidget(central);
   statusBar()->setSizeGripEnabled(false);
 
-  // Название темы в правом нижнем углу: клик переключает на следующую тему.
+  // Theme name in the bottom-right corner: a click switches to the next theme.
   using mango::theme::ThemeManager;
   ThemeManager &tm = ThemeManager::instance();
   themeChip_ = new QPushButton(tm.current().name);
   themeChip_->setObjectName(QStringLiteral("ThemeChip"));
   themeChip_->setFlat(true);
-  themeChip_->setFocusPolicy(Qt::NoFocus); // фокус остаётся в списке файлов
+  themeChip_->setFocusPolicy(Qt::NoFocus); // focus stays in the file list
   themeChip_->setCursor(Qt::PointingHandCursor);
-  themeChip_->setToolTip(tr("Тема · клик или %1 — следующая").arg(keymap::hint(QStringLiteral("toggleTheme"))));
+  themeChip_->setToolTip(tr("Theme · click or %1 for next").arg(keymap::hint(QStringLiteral("toggleTheme"))));
   statusBar()->addPermanentWidget(themeChip_);
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
+
+  // Result of a queued operation: "Copied 3 items to Documents · 1 renamed".
+  connect(queue_, &OperationQueue::jobFinished, this,
+          [this](const OperationQueue::JobInfo &info, const QString &summary) {
+            if (info.state == OperationQueue::State::Done) {
+              banner_->showInfo(summary, 3500);
+            } else if (info.state == OperationQueue::State::Failed) {
+              banner_->showInfo(summary, 8000);
+            }
+          });
+
   palette_ = new CommandPalette(this);
   setupCommands();
   registerBookmarks();
@@ -394,21 +407,21 @@ MainWindow::MainWindow() {
   rebuildThemeCommands();
   connect(&tm, &ThemeManager::changed, this, [this](const QString &name) {
     themeChip_->setText(name);
-    rebuildThemeCommands(); // подпись «current» в палитре
+    rebuildThemeCommands(); // the "current" mark in the palette
   });
   connect(&tm, &ThemeManager::listChanged, this, [this] { rebuildThemeCommands(); });
 
-  // Быстрые операции (корзина) идут мимо очереди: результат показываем баннером.
+  // Quick operations (trash) bypass the queue: the result is shown in a banner.
   connect(&opWatcher_, &QFutureWatcher<mango::fileops::OpResult>::finished, this, [this] {
     const mango::fileops::OpResult r = opWatcher_.result();
-    QString msg = (r.ok == 0 && r.failed == 0) ? tr("Нечего делать") : opDoneText_.arg(r.ok);
+    QString msg = (r.ok == 0 && r.failed == 0) ? tr("Nothing to do") : opDoneText_.arg(r.ok);
     if (r.failed > 0) {
-      msg += tr("  ·  Ошибок: %1 (%2)").arg(r.failed).arg(r.firstError);
+      msg += tr("  ·  Errors: %1 (%2)").arg(r.failed).arg(r.firstError);
     }
     banner_->showInfo(msg, r.failed > 0 ? 8000 : 3500);
   });
 
-  // Диски: опрашиваем в фоне раз в 4 секунды, перестраиваем сайдбар при изменении.
+  // Drives: polled in the background every 4 seconds; the sidebar is rebuilt on change.
   connect(&drivesWatcher_, &QFutureWatcher<DriveList>::finished, this, [this] {
     const DriveList d = drivesWatcher_.result();
     if (d != drives_) {
@@ -423,7 +436,7 @@ MainWindow::MainWindow() {
   drivesTimer_->start();
   refreshDrives();
 
-  // Привязки читаются из ~/.config/ebony/ebony.conf, секция [keys]; пустое значение = не назначено.
+  // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
   const auto bind = [this](const QString &action, auto fn) {
     const QKeySequence k = keymap::get(action);
     if (k.isEmpty()) {
@@ -444,7 +457,7 @@ MainWindow::MainWindow() {
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
   bind(QStringLiteral("back"), [this] { goBack(); });
   bind(QStringLiteral("forward"), [this] { goForward(); });
-  bind(QStringLiteral("panes"), [this] { // переключение между левой и правой областью
+  bind(QStringLiteral("panes"), [this] { // switch between the left and the right area
     if (areaR_->isVisible()) {
       (areaOf(active_) == areaL_ ? areaR_ : areaL_)->current()->focusView();
     }
@@ -463,13 +476,13 @@ MainWindow::MainWindow() {
   setActivePane(areaL_->current());
   areaL_->current()->focusView();
   applyLayout();
-  tm.refreshSyntax(); // подсветка превью создана уже после загрузки темы: выдаём ей палитру темы
+  tm.refreshSyntax(); // the preview highlighter is created after the theme was loaded: give it the theme palette
 }
 
-// ---------- Темы ----------
+// ---------- Themes ----------
 
-// Смена темы: снимок окна -> применение новой темы под ним -> анимация «стирания» снимка
-// из угла с названием темы. Повторное переключение во время анимации идёт без неё.
+// Theme change: window snapshot -> apply the new theme underneath -> "erase" animation of the snapshot
+// from the corner with the theme name. Switching again during the animation happens without it.
 void MainWindow::switchTheme(const QString &name, bool animate) {
   using mango::theme::ThemeManager;
   ThemeManager &tm = ThemeManager::instance();
@@ -484,14 +497,14 @@ void MainWindow::switchTheme(const QString &name, bool animate) {
     const QPixmap snap = grab();
     const QPoint origin = themeChip_->mapTo(this, themeChip_->rect().center());
     reveal = new ThemeReveal(this, snap, origin);
-    reveal->show(); // накрываем окно снимком до применения темы, чтобы не было вспышки
+    reveal->show(); // cover the window with the snapshot before applying the theme, so nothing flashes
     reveal->raise();
   }
   tm.apply(name);
   if (reveal != nullptr) {
     themeAnimating_ = true;
     connect(reveal, &QObject::destroyed, this, [this] { themeAnimating_ = false; });
-    reveal->start(); // стиль анимации берётся у уже применённой темы
+    reveal->start(); // the animation style is taken from the theme that was just applied
   }
 }
 
@@ -506,7 +519,7 @@ void MainWindow::cycleTheme() {
   switchTheme(names[(i + 1) % names.size()]);
 }
 
-// Команды палитры «Theme: <имя>» для всех найденных тем (обновляются при изменении папки тем).
+// Palette commands "Theme: <name>" for all themes found (refreshed when the themes folder changes).
 void MainWindow::rebuildThemeCommands() {
   using mango::theme::ThemeManager;
   const ThemeManager &tm = ThemeManager::instance();
@@ -519,11 +532,11 @@ void MainWindow::rebuildThemeCommands() {
   }
 }
 
-// ---------- Вкладки ----------
+// ---------- Tabs ----------
 
-// Подключает сигналы новой вкладки. Вызывается TabbedPane для каждой созданной панели.
-// Здесь нельзя обращаться к preview_/palette_/banner_: при первых вкладках они ещё не созданы,
-// поэтому всё, что их использует, выполняется лениво — в обработчиках сигналов.
+// Connects the signals of a new tab. Called by TabbedPane for every created pane.
+// preview_/palette_/banner_ must not be touched here: they do not exist yet when the first tabs are created,
+// so everything that uses them runs lazily, inside the signal handlers.
 void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::activated, this, &MainWindow::setActivePane);
   connect(p, &FileSystemPane::pathChanged, this, [this, p](const QString &dir) {
@@ -549,7 +562,7 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::deleteRequested, this, &MainWindow::deleteSelection);
   connect(p, &FileSystemPane::dropRequested, this, &MainWindow::handleDrop); // Drag and Drop
 
-  // Контекстное меню панели.
+  // Pane context menu.
   connect(p, &FileSystemPane::openInNewTabRequested, this, [this, p](const QString &dir) {
     if (TabbedPane *a = areaOf(p)) {
       a->addTab(dir);
@@ -558,20 +571,21 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::openInOtherPaneRequested, this, [this, p](const QString &dir) {
     TabbedPane *from = areaOf(p);
     if (!areaR_->isVisible()) {
-      toggleDual(); // включаем второй режим; правая область откроется на папке левой
+      toggleDual(); // enables the second mode; the right area opens on the folder of the left one
     }
     TabbedPane *other = (from == areaR_) ? areaL_ : areaR_;
     other->current()->setPath(dir);
     other->current()->focusView();
   });
   connect(p, &FileSystemPane::bookmarkRequested, this, [this, p] {
-    setActivePane(p); // закладка относится к папке той панели, где открыли меню
+    setActivePane(p); // the bookmark belongs to the folder of the pane where the menu was opened
     toggleBookmark();
   });
+  connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
 
-  history_[p].cur = p->path(); // стартовая точка истории этой вкладки
-  p->setCompact(compact_);     // новая вкладка наследует текущий режим отображения
+  history_[p].cur = p->path(); // starting point of this tab's history
+  p->setCompact(compact_);     // a new tab inherits the current display mode
   p->setGridMode(grid_);
 }
 
@@ -596,20 +610,20 @@ QList<FileSystemPane *> MainWindow::allPanes() const {
 
 void MainWindow::newTab() {
   TabbedPane *a = areaOf(active_);
-  (a != nullptr ? a : areaL_)->addTab(active_->path()); // копия текущей папки
+  (a != nullptr ? a : areaL_)->addTab(active_->path()); // a copy of the current folder
 }
 
 void MainWindow::closeTab() {
   TabbedPane *a = areaOf(active_);
   if (a != nullptr && !a->closeCurrent()) {
-    banner_->showInfo(tr("Последнюю вкладку закрыть нельзя"), 2000);
+    banner_->showInfo(tr("Can't close the last tab"), 2000);
   }
 }
 
 void MainWindow::reopenTab() {
   TabbedPane *a = areaOf(active_);
   if (a != nullptr && !a->reopenClosed()) {
-    banner_->showInfo(tr("Нет закрытых вкладок"), 2000);
+    banner_->showInfo(tr("No closed tabs"), 2000);
   }
 }
 
@@ -625,7 +639,52 @@ void MainWindow::selectTab(int index) {
   }
 }
 
-// ---------- Хранилище: закладки и недавние папки ----------
+// Opens a terminal in dir. The command comes from ebony.conf (key "terminal", %d = the folder),
+// then from $TERMINAL, otherwise the first installed terminal from a list of popular ones is used.
+void MainWindow::openTerminal(const QString &dir) {
+  const auto launch = [&dir](const QString &exe, QStringList args) {
+    for (QString &a : args) {
+      a.replace(QLatin1String("%d"), dir);
+    }
+    return QProcess::startDetached(exe, args, dir); // the working directory is dir even without an argument
+  };
+
+  const QSettings s;
+  QString custom = s.value(QStringLiteral("terminal")).toString().trimmed();
+  if (custom.isEmpty()) {
+    custom = qEnvironmentVariable("TERMINAL").trimmed();
+  }
+  if (!custom.isEmpty()) {
+    QStringList parts = QProcess::splitCommand(custom);
+    if (!parts.isEmpty()) {
+      const QString exe = parts.takeFirst();
+      if (!QStandardPaths::findExecutable(exe).isEmpty() && launch(exe, parts)) {
+        return;
+      }
+    }
+  }
+
+  static const QList<QPair<QString, QStringList>> known = {
+      {QStringLiteral("foot"), {}},
+      {QStringLiteral("kitty"), {QStringLiteral("--directory"), QStringLiteral("%d")}},
+      {QStringLiteral("alacritty"), {QStringLiteral("--working-directory"), QStringLiteral("%d")}},
+      {QStringLiteral("wezterm"), {QStringLiteral("start"), QStringLiteral("--cwd"), QStringLiteral("%d")}},
+      {QStringLiteral("ghostty"), {QStringLiteral("--working-directory=%d")}},
+      {QStringLiteral("gnome-terminal"), {QStringLiteral("--working-directory=%d")}},
+      {QStringLiteral("konsole"), {QStringLiteral("--workdir"), QStringLiteral("%d")}},
+      {QStringLiteral("xfce4-terminal"), {QStringLiteral("--working-directory=%d")}},
+      {QStringLiteral("tilix"), {QStringLiteral("--working-directory=%d")}},
+      {QStringLiteral("xterm"), {}},
+  };
+  for (const auto &t : known) {
+    if (!QStandardPaths::findExecutable(t.first).isEmpty() && launch(t.first, t.second)) {
+      return;
+    }
+  }
+  banner_->showInfo(tr("No terminal found. Set \"terminal\" in ~/.config/ebony/ebony.conf"), 5000);
+}
+
+// ---------- Storage: bookmarks and recent folders ----------
 
 void MainWindow::loadStore() {
   const QSettings s; // ~/.config/ebony/ebony.conf
@@ -639,9 +698,9 @@ void MainWindow::saveStore() const {
   s.setValue(QStringLiteral("recents"), recents_);
 }
 
-// ---------- Навигация: история, закладки, недавние ----------
+// ---------- Navigation: history, bookmarks, recents ----------
 
-// Вызывается при любой смене папки в любой вкладке.
+// Called on any folder change in any tab.
 void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
   History &h = history_[pane];
   if (!navigating_ && h.cur != dir) {
@@ -651,7 +710,7 @@ void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
         h.back.removeFirst();
       }
     }
-    h.fwd.clear(); // обычный переход обрывает ветку «вперёд», как в браузере
+    h.fwd.clear(); // a regular jump cuts off the "forward" branch, like in a browser
   }
   h.cur = dir;
 
@@ -669,7 +728,7 @@ void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
 void MainWindow::goBack() {
   History &h = history_[active_];
   while (!h.back.isEmpty() && !QFileInfo(h.back.last()).isDir()) {
-    h.back.removeLast(); // папку удалили: пропускаем
+    h.back.removeLast(); // the folder was deleted: skip it
   }
   if (h.back.isEmpty()) {
     return;
@@ -696,23 +755,23 @@ void MainWindow::goForward() {
   navigating_ = false;
 }
 
-// Добавить текущую папку в закладки или убрать, если она уже там.
+// Add the current folder to the bookmarks, or remove it if it is already there.
 void MainWindow::toggleBookmark() {
   const QString dir = active_->path();
   const QString name = QFileInfo(dir).fileName().isEmpty() ? dir : QFileInfo(dir).fileName();
   if (bookmarks_.contains(dir)) {
     bookmarks_.removeAll(dir);
-    banner_->showInfo(tr("Закладка удалена: %1").arg(name), 2000);
+    banner_->showInfo(tr("Bookmark removed: %1").arg(name), 2000);
   } else {
     bookmarks_.append(dir);
-    banner_->showInfo(tr("Закладка добавлена: %1").arg(name), 2000);
+    banner_->showInfo(tr("Bookmark added: %1").arg(name), 2000);
   }
   saveStore();
   rebuildSidebar();
   registerBookmarks();
 }
 
-// Недавние папки как команды палитры («Recent: /путь»).
+// Recent folders as palette commands ("Recent: /path").
 void MainWindow::rebuildRecents() {
   const QString prefix = QStringLiteral("recent.");
   palette_->clearCommands(prefix);
@@ -730,7 +789,7 @@ void MainWindow::rebuildRecents() {
 }
 
 void MainWindow::mousePressEvent(QMouseEvent *e) {
-  // Боковые кнопки мыши не обрабатываются списками и доходят сюда.
+  // Mouse side buttons are not handled by the lists and arrive here.
   if (e->button() == Qt::BackButton) {
     goBack();
   } else if (e->button() == Qt::ForwardButton) {
@@ -740,14 +799,14 @@ void MainWindow::mousePressEvent(QMouseEvent *e) {
   }
 }
 
-// ---------- Файловые операции ----------
+// ---------- File operations ----------
 
 void MainWindow::copySelection(bool cut) {
   const QStringList paths = active_->selectedPaths();
   if (paths.isEmpty()) {
     return;
   }
-  // Системный буфер: совместимо с Nautilus/Dolphin/Thunar.
+  // System clipboard: compatible with Nautilus/Dolphin/Thunar.
   auto *md = new QMimeData;
   QList<QUrl> urls;
   QByteArray gnome = cut ? QByteArray("cut") : QByteArray("copy");
@@ -759,16 +818,15 @@ void MainWindow::copySelection(bool cut) {
   md->setUrls(urls);
   md->setData(kGnomeCopied, gnome);
   QGuiApplication::clipboard()->setMimeData(md);
-  banner_->showInfo(cut ? tr("Вырезано: %1").arg(paths.size()) : tr("Скопировано в буфер: %1").arg(paths.size()),
-                    2000);
+  banner_->showInfo(cut ? tr("Cut: %1").arg(paths.size()) : tr("Copied to clipboard: %1").arg(paths.size()), 2000);
 }
 
-// Локальные пути из буфера обмена; *cut = признак «вырезать». Пусто, если вставлять нечего.
+// Local paths from the clipboard; *cut = the "cut" flag. Empty if there is nothing to paste.
 QStringList MainWindow::clipboardPaths(bool *cut) const {
   QStringList paths;
   const QMimeData *md = QGuiApplication::clipboard()->mimeData();
   if (md == nullptr || !md->hasUrls()) {
-    banner_->showInfo(tr("Буфер обмена пуст"), 2000);
+    banner_->showInfo(tr("Clipboard is empty"), 2000);
     return paths;
   }
   for (const QUrl &u : md->urls()) {
@@ -777,12 +835,13 @@ QStringList MainWindow::clipboardPaths(bool *cut) const {
     }
   }
   if (paths.isEmpty()) {
-    banner_->showInfo(tr("В буфере нет локальных файлов"), 2000);
+    banner_->showInfo(tr("No local files on the clipboard"), 2000);
   }
   *cut = QString::fromUtf8(md->data(kGnomeCopied)).startsWith(QLatin1String("cut"));
   return paths;
 }
 
+// Paste asks what to do when a name is taken (Replace / Skip / Keep both): policy Ask is the default.
 void MainWindow::pasteClipboard() {
   bool cut = false;
   const QStringList paths = clipboardPaths(&cut);
@@ -791,7 +850,7 @@ void MainWindow::pasteClipboard() {
   }
   queue_->enqueue(cut ? OperationQueue::Kind::Move : OperationQueue::Kind::Copy, paths, active_->path());
   if (cut) {
-    QGuiApplication::clipboard()->clear(); // после переноса вставить повторно нельзя
+    QGuiApplication::clipboard()->clear(); // after a cut + paste the clipboard is spent
   }
 }
 
@@ -809,19 +868,19 @@ void MainWindow::deleteSelection(bool permanent) {
     return;
   }
   if (!permanent) {
-    // В корзину обратимо и быстро: без подтверждения и без очереди.
-    runInstant(tr("Перемещение в корзину…"), tr("В корзине: %1"),
+    // The trash is fast and reversible: no confirmation, but still off the GUI thread.
+    runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
                [paths] { return mango::fileops::moveToTrash(paths); });
     return;
   }
-  const QString what = paths.size() == 1 ? QFileInfo(paths.first()).fileName()
-                                          : tr("объектов: %1").arg(paths.size());
-  banner_->ask(tr("Удалить навсегда: %1? Это нельзя отменить.").arg(what), tr("Удалить"),
+  const QString what = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : tr("%1 items").arg(paths.size());
+  banner_->ask(tr("Delete %1 permanently? This cannot be undone.").arg(what), tr("Delete"),
                [this, paths] { queue_->enqueue(OperationQueue::Kind::Delete, paths, QString()); });
 }
 
-// Drag and Drop: файлы брошены на панель, папку в ней или пункт сайдбара. Действие (Copy / Move / Link)
-// выбрано модификаторами клавиатуры при сбросе. Работу выполняет очередь, поэтому GUI не блокируется.
+// Drag and Drop: files were dropped on a pane or on a place in the sidebar. The action (Copy / Move / Link)
+// is chosen by the modifiers. The work is queued, not done on the GUI thread. When a name is taken
+// the new file is saved as name_copy (policy KeepBoth) without asking.
 void MainWindow::handleDrop(const QStringList &paths, const QString &destDir, int action) {
   const QString dest = QDir::cleanPath(destDir);
   QStringList ok;
@@ -829,40 +888,37 @@ void MainWindow::handleDrop(const QStringList &paths, const QString &destDir, in
     const QString p = QDir::cleanPath(raw);
     const QFileInfo fi(p);
     if (fi.absolutePath() == dest) {
-      continue; // уже лежит в этой папке
+      continue; // already lies in this folder
     }
     if (fi.isDir() && (dest == p || dest.startsWith(p + QLatin1Char('/')))) {
-      continue; // папку нельзя копировать или переносить в саму себя
+      continue; // a folder cannot go into itself
     }
     ok << p;
   }
   if (ok.isEmpty()) {
-    banner_->showInfo(tr("Источник и цель совпадают: ничего не сделано"), 2500);
-    return;
+    return; // nothing to do: stay silent
   }
-
-  // Сброс на «Корзину»: настоящая корзина (с .trashinfo, можно восстановить), а не копирование в папку.
+  // Dropping on the trash: the .trashinfo record must be written, so use Qt's moveToTrash, not a plain move.
   const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash/files");
   if (dest == QDir::cleanPath(trash)) {
-    runInstant(tr("Перемещение в корзину…"), tr("В корзине: %1"),
+    runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
                [ok] { return mango::fileops::moveToTrash(ok); });
     return;
   }
-
   OperationQueue::Kind kind = OperationQueue::Kind::Copy;
   switch (static_cast<Qt::DropAction>(action)) {
   case Qt::MoveAction: kind = OperationQueue::Kind::Move; break;
   case Qt::LinkAction: kind = OperationQueue::Kind::Symlink; break;
   default: break;
   }
-  queue_->enqueue(kind, ok, dest);
+  queue_->enqueue(kind, ok, dest, OperationQueue::ConflictPolicy::KeepBoth);
 }
 
-// Быстрая операция в фоновом потоке (корзина). Один запуск за раз.
+// Short operations that bypass the queue: run in a thread pool, the banner shows progress and result.
 void MainWindow::runInstant(const QString &busyText, const QString &doneText,
                             std::function<mango::fileops::OpResult()> job) {
   if (opWatcher_.isRunning()) {
-    banner_->showInfo(tr("Дождитесь окончания текущей операции"), 2500);
+    banner_->showInfo(tr("Another operation is still running"), 2500);
     return;
   }
   opDoneText_ = doneText;
@@ -870,7 +926,7 @@ void MainWindow::runInstant(const QString &busyText, const QString &doneText,
   opWatcher_.setFuture(QtConcurrent::run(std::move(job)));
 }
 
-// ---------- Сайдбар и диски ----------
+// ---------- Sidebar ----------
 
 void MainWindow::refreshDrives() {
   if (drivesWatcher_.isRunning()) {
@@ -882,8 +938,7 @@ void MainWindow::refreshDrives() {
 void MainWindow::rebuildSidebar() {
   using mango::icons::Kind;
   sidebar_->clear();
-
-  sidebar_->addSection(tr("Места"));
+  sidebar_->addSection(tr("Places"));
   const auto place = [this](QStandardPaths::StandardLocation loc, const QString &label, Kind kind) {
     const QString p = QStandardPaths::writableLocation(loc);
     if (!p.isEmpty() && QFileInfo::exists(p)) {
@@ -898,9 +953,8 @@ void MainWindow::rebuildSidebar() {
   place(QStandardPaths::PicturesLocation, QStandardPaths::displayName(QStandardPaths::PicturesLocation),
         Kind::Pictures);
   place(QStandardPaths::MusicLocation, QStandardPaths::displayName(QStandardPaths::MusicLocation), Kind::Music);
-  place(QStandardPaths::MoviesLocation, tr("Video"), Kind::Videos); // Qt называет это «Movies»
+  place(QStandardPaths::MoviesLocation, tr("Videos"), Kind::Videos); // Qt calls this folder "Movies"
 
-  // Закладки пользователя; пропавшие папки не показываем, но и не удаляем из списка.
   QStringList shownBookmarks;
   for (const QString &b : std::as_const(bookmarks_)) {
     if (QFileInfo(b).isDir()) {
@@ -908,40 +962,38 @@ void MainWindow::rebuildSidebar() {
     }
   }
   if (!shownBookmarks.isEmpty()) {
-    sidebar_->addSection(tr("Закладки"));
+    sidebar_->addSection(tr("Bookmarks"));
     for (const QString &b : std::as_const(shownBookmarks)) {
       const QString name = QFileInfo(b).fileName();
       sidebar_->addPlace(name.isEmpty() ? b : name, b, Kind::Folder);
     }
   }
-
   if (!drives_.isEmpty()) {
-    sidebar_->addSection(tr("Диски"));
+    sidebar_->addSection(tr("Drives"));
     for (const auto &d : drives_) {
       sidebar_->addPlace(d.first, d.second, Kind::Root);
     }
   }
-
-  sidebar_->addSection(tr("Система"));
-  sidebar_->addPlace(tr("Корень"), QStringLiteral("/"), Kind::Root);
+  sidebar_->addSection(tr("System"));
+  sidebar_->addPlace(tr("Root"), QStringLiteral("/"), Kind::Root);
   sidebar_->addPlace(QStringLiteral("etc"), QStringLiteral("/etc"), Kind::Config);
   const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash/files");
   if (QFileInfo::exists(trash)) {
-    sidebar_->addPlace(tr("Корзина"), trash, Kind::Trash);
+    sidebar_->addPlace(tr("Trash"), trash, Kind::Trash);
   }
   if (active_ != nullptr) {
     sidebar_->setCurrentPath(active_->path());
   }
 }
 
-// Закладки из сайдбара как команды палитры; вызывается при каждой перестройке.
+// Every sidebar place as a palette command ("Go to: /path").
 void MainWindow::registerBookmarks() {
   const QString prefix = QStringLiteral("bm.");
   palette_->clearCommands(prefix);
   for (int i = 0; i < sidebar_->count(); ++i) {
     const QString p = sidebar_->item(i)->data(Qt::UserRole).toString();
     if (p.isEmpty()) {
-      continue; // заголовок секции
+      continue; // section header
     }
     const QString id = prefix + p;
     const QString title = tr("Go to: ") + p;
@@ -952,13 +1004,11 @@ void MainWindow::registerBookmarks() {
   }
 }
 
-// ---------- Раскладка и панели ----------
+// ---------- Layout: responsive behavior ----------
 
-// Чистая функция «ширина -> раскладка».
 MainWindow::Layout MainWindow::layoutFor(int w, bool userPreview, bool userSidebar) {
   using namespace mango::theme::metrics;
-  return {userPreview && w >= bpHidePreview, userSidebar, w < bpCollapseSidebar,
-          w < bpCompactColumns};
+  return {userPreview && w >= bpHidePreview, userSidebar, w < bpCollapseSidebar, w < bpCompactColumns};
 }
 
 void MainWindow::applyLayout() {
@@ -966,7 +1016,8 @@ void MainWindow::applyLayout() {
   const bool wasHidden = preview_->isHidden();
   preview_->setVisible(l.preview);
   if (l.preview && wasHidden) {
-    preview_->showPath(active_->currentFile()); // догоняем выбор, сделанный при скрытой панели
+    preview_->showPath(active_->currentFile());
+    // The width of the splitter is only known after the layout pass.
     QTimer::singleShot(0, this, [this] { fitPreview(root_, preview_); });
   }
   sidebar_->setVisible(l.sidebarVisible);
@@ -980,7 +1031,7 @@ void MainWindow::applyLayout() {
 void MainWindow::resizeEvent(QResizeEvent *e) {
   QMainWindow::resizeEvent(e);
   applyLayout();
-  // Отложенно: к этому моменту раскладка уже применена и root_->width() актуальна.
+  // root_->width() is stale until the layout pass: recompute the preview width on the next loop turn.
   QTimer::singleShot(0, this, [this] { fitPreview(root_, preview_); });
 }
 
@@ -991,7 +1042,7 @@ void MainWindow::setActivePane(FileSystemPane *pane) {
   statusBar()->showMessage(pane->summary());
 }
 
-// Рамка акцента — только у активной вкладки и только в dual-режиме.
+// In dual mode the active pane is highlighted.
 void MainWindow::updateActiveMarks() {
   const bool dual = areaR_->isVisible();
   for (FileSystemPane *p : allPanes()) {
@@ -1003,7 +1054,7 @@ void MainWindow::toggleDual() {
   areaR_->setVisible(!areaR_->isVisible());
   if (areaR_->isVisible()) {
     areaR_->current()->setPath(areaL_->current()->path());
-    panes_->setSizes({1, 1}); // строго 50/50
+    panes_->setSizes({1, 1}); // 50/50
     areaR_->current()->focusView();
   } else {
     setActivePane(areaL_->current());
@@ -1012,20 +1063,21 @@ void MainWindow::toggleDual() {
   updateActiveMarks();
 }
 
+// ---------- Command palette ----------
+
 void MainWindow::setupCommands() {
-  // Подсказка в палитре = реальная привязка из конфига.
-  auto reg = [this](const QString &id, const QString &title, const QString &hint, std::function<void()> fn) {
+  const auto reg = [this](const QString &id, const QString &title, const QString &hint, std::function<void()> fn) {
     palette_->registerCommand({id, title, hint, std::move(fn)});
   };
   reg(QStringLiteral("view.dual"), tr("Toggle dual pane"), keymap::hint(QStringLiteral("dual")),
       [this] { toggleDual(); });
-  reg(QStringLiteral("view.grid"), tr("Toggle grid/list view"), {}, [this] {
+  reg(QStringLiteral("view.grid"), tr("Toggle grid/list view"), QString(), [this] {
     grid_ = !grid_;
     for (FileSystemPane *p : allPanes()) {
       p->setGridMode(grid_);
     }
   });
-  reg(QStringLiteral("view.preview"), tr("Toggle preview"), {}, [this] {
+  reg(QStringLiteral("view.preview"), tr("Toggle preview"), QString(), [this] {
     userPreview_ = !userPreview_;
     applyLayout();
   });
@@ -1033,7 +1085,7 @@ void MainWindow::setupCommands() {
     userSidebar_ = !userSidebar_;
     applyLayout();
   });
-  // id не начинается с "theme.": такие команды пересоздаются при изменении списка тем.
+  // Individual commands "Theme: <name>" have the id prefix theme.; this one cycles through them.
   reg(QStringLiteral("view.nexttheme"), tr("Switch theme"), keymap::hint(QStringLiteral("toggleTheme")),
       [this] { cycleTheme(); });
   reg(QStringLiteral("nav.up"), tr("Go to parent directory"), keymap::hint(QStringLiteral("up")),
@@ -1041,30 +1093,30 @@ void MainWindow::setupCommands() {
   reg(QStringLiteral("nav.back"), tr("Back"), keymap::hint(QStringLiteral("back")), [this] { goBack(); });
   reg(QStringLiteral("nav.forward"), tr("Forward"), keymap::hint(QStringLiteral("forward")),
       [this] { goForward(); });
-  reg(QStringLiteral("nav.bookmark"), tr("Toggle bookmark for this folder"),
-      keymap::hint(QStringLiteral("bookmark")), [this] { toggleBookmark(); });
-  reg(QStringLiteral("nav.filter"), tr("Filter files"), QStringLiteral("/"),
-      [this] { active_->startFilter(); });
-
+  reg(QStringLiteral("nav.bookmark"), tr("Toggle bookmark for this folder"), keymap::hint(QStringLiteral("bookmark")),
+      [this] { toggleBookmark(); });
+  reg(QStringLiteral("nav.filter"), tr("Filter files"), QStringLiteral("/"), [this] { active_->startFilter(); });
   reg(QStringLiteral("tab.new"), tr("New tab"), keymap::hint(QStringLiteral("newTab")), [this] { newTab(); });
   reg(QStringLiteral("tab.close"), tr("Close tab"), keymap::hint(QStringLiteral("closeTab")),
       [this] { closeTab(); });
   reg(QStringLiteral("tab.reopen"), tr("Reopen closed tab"), keymap::hint(QStringLiteral("reopenTab")),
       [this] { reopenTab(); });
-  reg(QStringLiteral("tab.next"), tr("Next tab"), keymap::hint(QStringLiteral("nextTab")),
-      [this] { cycleTab(1); });
+  reg(QStringLiteral("tab.next"), tr("Next tab"), keymap::hint(QStringLiteral("nextTab")), [this] { cycleTab(1); });
   reg(QStringLiteral("tab.prev"), tr("Previous tab"), keymap::hint(QStringLiteral("prevTab")),
       [this] { cycleTab(-1); });
-
   reg(QStringLiteral("file.copy"), tr("Copy"), QStringLiteral("Ctrl+C"), [this] { copySelection(false); });
   reg(QStringLiteral("file.cut"), tr("Cut"), QStringLiteral("Ctrl+X"), [this] { copySelection(true); });
   reg(QStringLiteral("file.paste"), tr("Paste"), QStringLiteral("Ctrl+V"), [this] { pasteClipboard(); });
-  reg(QStringLiteral("file.pastelink"), tr("Paste as symlinks"), {}, [this] { pasteAsSymlinks(); });
+  reg(QStringLiteral("file.pastelink"), tr("Paste as symlinks"), QString(), [this] { pasteAsSymlinks(); });
   reg(QStringLiteral("file.rename"), tr("Rename"), QStringLiteral("F2"), [this] { active_->renameCurrent(); });
   reg(QStringLiteral("file.newfolder"), tr("New folder"), QStringLiteral("Ctrl+Shift+N"),
       [this] { active_->newFolder(); });
-  reg(QStringLiteral("file.trash"), tr("Move to trash"), QStringLiteral("Del"),
-      [this] { deleteSelection(false); });
+  reg(QStringLiteral("file.newfile"), tr("New file"), QStringLiteral("Ctrl+N"), [this] { active_->newFile(); });
+  reg(QStringLiteral("file.selectall"), tr("Select all"), QStringLiteral("Ctrl+A"),
+      [this] { active_->selectAllItems(); });
+  reg(QStringLiteral("file.terminal"), tr("Open terminal here"), QStringLiteral("F4"),
+      [this] { openTerminal(active_->path()); });
+  reg(QStringLiteral("file.trash"), tr("Move to trash"), QStringLiteral("Del"), [this] { deleteSelection(false); });
   reg(QStringLiteral("file.delete"), tr("Delete permanently"), QStringLiteral("Shift+Del"),
       [this] { deleteSelection(true); });
 }

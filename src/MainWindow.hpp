@@ -21,7 +21,7 @@ class QPushButton;
 class QSplitter;
 class QTimer;
 
-using DriveList = QList<QPair<QString, QString>>; // (метка, точка монтирования)
+using DriveList = QList<QPair<QString, QString>>; // (label, mount point)
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -30,7 +30,7 @@ public:
 
 protected:
   void resizeEvent(QResizeEvent *) override;
-  void mousePressEvent(QMouseEvent *) override; // боковые кнопки мыши: назад/вперёд
+  void mousePressEvent(QMouseEvent *) override; // mouse side buttons: back / forward
 
 private:
   struct Layout {
@@ -39,7 +39,7 @@ private:
     bool sidebarCollapsed;
     bool compactCols;
   };
-  // История переходов одной вкладки: back/forward + текущая папка.
+  // Navigation history of one tab: back/forward + the current folder.
   struct History {
     QStringList back;
     QStringList fwd;
@@ -56,13 +56,13 @@ private:
   void setActivePane(FileSystemPane *pane);
   void updateActiveMarks();
 
-  // Темы
+  // Themes
   void switchTheme(const QString &name, bool animate = true);
   void cycleTheme();
   void rebuildThemeCommands();
 
-  // Вкладки
-  void wirePane(FileSystemPane *pane); // подключение сигналов новой вкладки
+  // Tabs
+  void wirePane(FileSystemPane *pane); // connects the signals of a new tab
   TabbedPane *areaOf(FileSystemPane *pane) const;
   QList<FileSystemPane *> allPanes() const;
   void newTab();
@@ -70,8 +70,9 @@ private:
   void reopenTab();
   void cycleTab(int step);
   void selectTab(int index);
+  void openTerminal(const QString &dir);
 
-  // Навигация, закладки, недавние
+  // Navigation, bookmarks, recents
   void onPathChanged(FileSystemPane *pane, const QString &dir);
   void goBack();
   void goForward();
@@ -79,7 +80,7 @@ private:
   void loadStore();
   void saveStore() const;
 
-  // Файловые операции
+  // File operations
   QStringList clipboardPaths(bool *cut) const;
   void copySelection(bool cut);
   void pasteClipboard();
@@ -92,26 +93,26 @@ private:
   Sidebar *sidebar_ = nullptr;
   QSplitter *panes_ = nullptr;
   QSplitter *root_ = nullptr;
-  TabbedPane *areaL_ = nullptr; // левая область с вкладками
-  TabbedPane *areaR_ = nullptr; // правая (dual pane)
-  FileSystemPane *active_ = nullptr; // текущая вкладка активной области
+  TabbedPane *areaL_ = nullptr;      // left tab area
+  TabbedPane *areaR_ = nullptr;      // right tab area (dual pane)
+  FileSystemPane *active_ = nullptr; // current tab of the active area
   PreviewPanel *preview_ = nullptr;
   CommandPalette *palette_ = nullptr;
   Banner *banner_ = nullptr;
   OperationQueue *queue_ = nullptr;
   OperationsPanel *ops_ = nullptr;
-  QPushButton *themeChip_ = nullptr; // название темы в правом нижнем углу
+  QPushButton *themeChip_ = nullptr; // theme name in the bottom-right corner
   QTimer *drivesTimer_ = nullptr;
   QFutureWatcher<DriveList> drivesWatcher_;
-  QFutureWatcher<mango::fileops::OpResult> opWatcher_; // быстрые операции (корзина)
+  QFutureWatcher<mango::fileops::OpResult> opWatcher_; // quick operations (trash)
   DriveList drives_;
   QHash<FileSystemPane *, History> history_;
-  QStringList bookmarks_; // абсолютные пути; хранятся в QSettings
-  QStringList recents_;   // последние посещённые папки, новые первыми
+  QStringList bookmarks_; // absolute paths; stored in QSettings
+  QStringList recents_;   // recently visited folders, newest first
   QString opDoneText_;
-  bool navigating_ = false;     // true, пока идёт переход по истории (не пишем его в историю)
-  bool compact_ = false;        // узкий режим таблицы; применяется и к новым вкладкам
-  bool themeAnimating_ = false; // идёт анимация смены темы
+  bool navigating_ = false;     // true while moving through history (not recorded in history)
+  bool compact_ = false;        // narrow table mode; applies to new tabs too
+  bool themeAnimating_ = false; // the theme change animation is running
   bool userPreview_ = true;
   bool userSidebar_ = true;
   bool grid_ = false;
