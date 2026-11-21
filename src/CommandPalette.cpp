@@ -12,7 +12,7 @@ CommandPalette::CommandPalette(QWidget *host) : QFrame(host) {
   auto *l = new QVBoxLayout(this);
   l->setContentsMargins(8, 8, 8, 8);
   input_ = new QLineEdit(this);
-  input_->setPlaceholderText(tr("Введите команду…"));
+  input_->setPlaceholderText(tr("Type a command…"));
   list_ = new QListWidget(this);
   list_->setFocusPolicy(Qt::NoFocus);
   l->addWidget(input_); l->addWidget(list_);

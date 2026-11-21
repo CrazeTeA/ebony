@@ -12,7 +12,7 @@ Banner::Banner(QWidget *host, int bottomMargin) : QFrame(host), bottomMargin_(bo
   label_ = new QLabel;
   label_->setWordWrap(true);
   label_->setTextFormat(Qt::PlainText);
-  cancel_ = new QPushButton(tr("Отмена (Esc)"));
+  cancel_ = new QPushButton(tr("Cancel (Esc)"));
   ok_ = new QPushButton;
   ok_->setObjectName(QStringLiteral("BannerAccept"));
   cancel_->setFocusPolicy(Qt::NoFocus); // фокус остаётся в списке файлов

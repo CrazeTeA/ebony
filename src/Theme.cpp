@@ -179,7 +179,7 @@ bool loadThemeFile(const QString &path, Theme &out, QString *error) {
     }
     const QString key = line.left(eq).trimmed().toLower();
     QString val = line.mid(eq + 1).trimmed();
-    val.remove(inlineComment); // "#111315   # комментарий" -> "#111315"
+    val.remove(inlineComment); // "#111315   # comment" -> "#111315"
     val = val.trimmed();
     if (val.size() >= 2 && val.startsWith(QLatin1Char('"')) && val.endsWith(QLatin1Char('"'))) {
       val = val.mid(1, val.size() - 2);

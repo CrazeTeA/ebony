@@ -114,7 +114,7 @@ R folderPreview(const QString &path) {
     r.entries.push_back({fi.fileName(), fi.isDir(), fi.isDir() ? qint64{-1} : fi.size()});
   }
   if (r.entries.isEmpty()) {
-    return makeMessage(QStringLiteral("Папка пуста"));
+    return makeMessage(QStringLiteral("Folder is empty"));
   }
   // Сначала папки, затем файлы; внутри групп по имени без учёта регистра.
   std::sort(r.entries.begin(), r.entries.end(), [](const PreviewEntry &a, const PreviewEntry &b) {
@@ -127,7 +127,7 @@ R folderPreview(const QString &path) {
   if (truncated) {
     n += QLatin1Char('+');
   }
-  r.caption = QStringLiteral("Элементов: %1").arg(n);
+  r.caption = QStringLiteral("Items: %1").arg(n);
   return r;
 }
 
@@ -146,7 +146,7 @@ R imagePreview(const QString &path, const QFileInfo &fi) {
   }
   const QImage img = reader.read();
   if (img.isNull()) {
-    return makeMessage(QStringLiteral("Не удалось открыть изображение"), reader.errorString());
+    return makeMessage(QStringLiteral("Could not open the image"), reader.errorString());
   }
   if (!orig.isValid()) {
     orig = img.size();
@@ -158,7 +158,7 @@ R imagePreview(const QString &path, const QFileInfo &fi) {
   r.caption = QStringLiteral("%1×%2 · %3").arg(orig.width()).arg(orig.height()).arg(mango::format::size(fi.size()));
   if (animated) {
     r.animPath = path;
-    r.caption += QStringLiteral(" · анимация");
+    r.caption += QStringLiteral(" · animated");
   }
   return r;
 }
@@ -180,11 +180,11 @@ R videoPreview(const QString &path, const QFileInfo &fi) {
   const QStringList args = latin({"-nostdin", "-v", "error", "-ss"}) << seek << latin({"-i"}) << path
                            << latin({"-frames:v", "1", "-vf", "scale=960:-2", "-f", "image2pipe", "-vcodec", "png", "-"});
   if (!runProcess(QStringLiteral("ffmpeg"), args, 10000, png)) {
-    return makeMessage(QStringLiteral("Для превью видео нужен ffmpeg"), info);
+    return makeMessage(QStringLiteral("ffmpeg is required for video preview"), info);
   }
   const QImage img = QImage::fromData(png, "PNG");
   if (img.isNull()) {
-    return makeMessage(QStringLiteral("Не удалось получить кадр"), info);
+    return makeMessage(QStringLiteral("Could not get a frame"), info);
   }
   R r;
   r.type = R::Type::Image;
@@ -276,7 +276,7 @@ R archivePreview(const QString &path, const QFileInfo &fi) {
   }
   const QString size = mango::format::size(fi.size());
   if (!ok) {
-    return makeMessage(QStringLiteral("Для превью архивов нужен bsdtar или 7z"), size);
+    return makeMessage(QStringLiteral("bsdtar or 7z is required for archive preview"), size);
   }
   qint64 unpacked = 0;
   for (const PreviewEntry &e : r.entries) {
@@ -286,7 +286,7 @@ R archivePreview(const QString &path, const QFileInfo &fi) {
   if (truncated) {
     n += QLatin1Char('+');
   }
-  r.caption = QStringLiteral("%1 · элементов: %2 · распаковано %3 · архив %4")
+  r.caption = QStringLiteral("%1 · items: %2 · unpacked %3 · archive %4")
                   .arg(fi.suffix().toUpper(), n, mango::format::size(unpacked), size);
   return r;
 }
@@ -296,7 +296,7 @@ R pdfPreview(const QString &path, const QFileInfo &fi) {
   QPdfDocument doc; // создаётся в рабочем потоке: свой thread affinity
   doc.load(path);
   if (doc.status() != QPdfDocument::Status::Ready || doc.pageCount() < 1) {
-    return makeMessage(QStringLiteral("Не удалось открыть PDF"));
+    return makeMessage(QStringLiteral("Could not open the PDF"));
   }
   const QSizeF pt = doc.pagePointSize(0);
   constexpr int kWidth = 1600;
@@ -304,13 +304,13 @@ R pdfPreview(const QString &path, const QFileInfo &fi) {
   const QSize px(kWidth, std::max(1, static_cast<int>(pt.height() * scale)));
   const QImage img = doc.render(0, px);
   if (img.isNull()) {
-    return makeMessage(QStringLiteral("Не удалось отрисовать PDF"));
+    return makeMessage(QStringLiteral("Could not render the PDF"));
   }
   R r;
   r.type = R::Type::Image;
   r.image = img;
   r.origSize = img.size();
-  r.caption = QStringLiteral("PDF · страниц: %1 · %2").arg(doc.pageCount()).arg(mango::format::size(fi.size()));
+  r.caption = QStringLiteral("PDF · pages: %1 · %2").arg(doc.pageCount()).arg(mango::format::size(fi.size()));
   return r;
 }
 #endif
@@ -318,18 +318,18 @@ R pdfPreview(const QString &path, const QFileInfo &fi) {
 R textPreview(const QString &path, const QFileInfo &fi) {
   QFile f(path);
   if (!f.open(QIODevice::ReadOnly)) {
-    return makeMessage(QStringLiteral("Нет доступа"));
+    return makeMessage(QStringLiteral("Access denied"));
   }
   if (fi.size() == 0) {
-    return makeMessage(QStringLiteral("Пустой файл"));
+    return makeMessage(QStringLiteral("Empty file"));
   }
   const QByteArray head = f.read(kTextLimit);
   QString info = mango::format::size(fi.size());
   if (head.contains('\0')) {
-    return makeMessage(QStringLiteral("Бинарный файл"), info);
+    return makeMessage(QStringLiteral("Binary file"), info);
   }
   if (fi.size() > kTextLimit) {
-    info += QStringLiteral(" · показаны первые 64 kB");
+    info += QStringLiteral(" · first 64 kB shown");
   }
   R r;
   r.type = R::Type::Text;
@@ -346,7 +346,7 @@ R buildPreview(const QString &path) {
   }
   const QFileInfo fi(path);
   if (fi.isDir()) {
-    return fi.isReadable() ? folderPreview(path) : makeMessage(QStringLiteral("Нет доступа"));
+    return fi.isReadable() ? folderPreview(path) : makeMessage(QStringLiteral("Access denied"));
   }
   if (!fi.isFile()) {
     return R{};
@@ -356,7 +356,7 @@ R buildPreview(const QString &path) {
   static const QSet<QString> archives = makeSet(QStringLiteral("zip tar tgz txz tbz2 tzst 7z rar iso cab jar apk cbz whl"));
   const QString suffix = fi.suffix().toLower();
   if (images.contains(suffix)) {
-    return fi.size() > qint64{200} * 1000 * 1000 ? makeMessage(QStringLiteral("Изображение слишком большое"))
+    return fi.size() > qint64{200} * 1000 * 1000 ? makeMessage(QStringLiteral("Image is too large"))
                                                   : imagePreview(path, fi);
   }
   if (videos.contains(suffix)) {
@@ -369,7 +369,7 @@ R buildPreview(const QString &path) {
 #ifdef MANGO_HAS_PDF
     return pdfPreview(path, fi);
 #else
-    return makeMessage(QStringLiteral("Превью PDF недоступно (нет Qt6 Pdf)"), mango::format::size(fi.size()));
+    return makeMessage(QStringLiteral("PDF preview unavailable (Qt6 Pdf not found)"), mango::format::size(fi.size()));
 #endif
   }
   return textPreview(path, fi);
@@ -574,7 +574,7 @@ void ImageView::keyPressEvent(QKeyEvent *e) {
 PreviewPanel::PreviewPanel(QWidget *parent) : QFrame(parent) {
   setObjectName(QStringLiteral("Preview"));
 
-  message_ = new QLabel(tr("Выберите файл для предпросмотра"));
+  message_ = new QLabel(tr("Select a file to preview"));
   message_->setObjectName(QStringLiteral("PreviewMessage"));
   message_->setAlignment(Qt::AlignCenter);
   message_->setWordWrap(true);
@@ -615,7 +615,7 @@ PreviewPanel::PreviewPanel(QWidget *parent) : QFrame(parent) {
   connect(imageView_, &ImageView::zoomChanged, this, [this](int percent, bool fit) {
     QString z = QString::number(percent) + QLatin1Char('%');
     if (fit) {
-      z += tr(" (по размеру)");
+      z += tr(" (fit)");
     }
     caption_->setText(baseCaption_.isEmpty() ? z : baseCaption_ + QStringLiteral(" · ") + z);
   });
@@ -711,7 +711,7 @@ void PreviewPanel::apply(const PreviewResult &r) {
   caption_->setText(r.caption);
   switch (r.type) {
   case PreviewResult::Type::Empty:
-    message_->setText(tr("Выберите файл для предпросмотра"));
+    message_->setText(tr("Select a file to preview"));
     stack_->setCurrentWidget(message_);
     break;
   case PreviewResult::Type::Message:
