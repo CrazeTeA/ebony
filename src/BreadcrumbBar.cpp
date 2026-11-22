@@ -97,7 +97,8 @@ void BreadcrumbBar::setPath(const QString &abs) {
 
 void BreadcrumbBar::startEdit() {
   edit_->setGeometry(rect().adjusted(2, 2, -2, -2));
-  edit_->setText(current_);
+  // The trailing slash lets the user keep typing deeper right away (and feeds the completer).
+  edit_->setText(current_ == QLatin1String("/") ? current_ : current_ + QLatin1Char('/'));
   markInvalid(false);
   edit_->show();
   edit_->raise();

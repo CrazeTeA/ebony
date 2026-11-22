@@ -71,6 +71,8 @@ private:
   void cycleTab(int step);
   void selectTab(int index);
   void openTerminal(const QString &dir);
+  bool isProtectedFolder(const QString &path) const;
+  void trashFolder(const QString &path);
 
   // Navigation, bookmarks, recents
   void onPathChanged(FileSystemPane *pane, const QString &dir);

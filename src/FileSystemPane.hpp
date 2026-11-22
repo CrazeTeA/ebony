@@ -3,7 +3,9 @@
 #include <QFrame>
 #include <QFutureWatcher>
 #include <QHash>
+#include <QItemSelection>
 #include <QPoint>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QThreadPool>
@@ -12,6 +14,7 @@
 
 class QAbstractItemView;
 class QFileSystemModel;
+class QSortFilterProxyModel;
 class QTreeView;
 class QListView;
 class QStackedWidget;
@@ -22,6 +25,7 @@ class QModelIndex;
 class QTimer;
 class ResultModel;
 class ResultDelegate;
+class BandWidget;
 
 namespace mango::search {
 class Index;
@@ -80,6 +84,10 @@ protected:
 
 private:
   QAbstractItemView *view() const;
+  // The views show a sorting proxy of the file system model; these helpers translate between the two.
+  QString pathAt(const QModelIndex &viewIdx) const;
+  bool isDirAt(const QModelIndex &viewIdx) const;
+  QModelIndex viewIndexOf(const QString &path) const; // invalid if the item is not shown (yet)
   void openIndex(const QModelIndex &);
   void showContextMenu(const QPoint &viewportPos, const QPoint &globalPos);
   void refreshGit();
@@ -89,6 +97,13 @@ private:
   QString restoreTargetFor(const QString &newPath, const QString &oldPath) const;
   void sendKey(int key);
   void renameWhenVisible(const QString &path, int attempts);
+  void refreshCutMarks();
+
+  // Rubber-band selection in the list view
+  bool handleBandEvent(QEvent *e);
+  bool inBlankZone(const QModelIndex &idx, const QPoint &pos) const;
+  void updateBand(const QPoint &vpPos);
+  void finishBand();
 
   // Search
   void startSearch();
@@ -102,6 +117,7 @@ private:
   QString pendingSelect_;             // what to select and reveal after the directory has loaded
   QHash<QString, QString> lastChild_; // directory -> last item selected in it
   QFileSystemModel *model_;
+  QSortFilterProxyModel *proxy_; // folders first, whatever the sort column
   QTreeView *tree_;
   QListView *grid_;
   QListView *results_;
@@ -112,10 +128,20 @@ private:
   QTimer *summaryTimer_;
   QHash<QString, QChar> git_;
   QHash<QString, qint64> dirSizes_; // path -> size; -1 unknown
+  QSet<QString> cutPaths_;          // paths cut to the clipboard (drawn dimmed until pasted)
   QThreadPool sizePool_;            // a single thread that computes folder sizes
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
   bool gridMode_ = false;
+
+  BandWidget *band_ = nullptr;
+  QTimer *bandTimer_ = nullptr;
+  bool bandPressed_ = false;
+  bool bandActive_ = false;
+  QPoint bandOrigin_;            // press position in content coordinates (viewport position + scroll offset)
+  QString bandHitPath_;          // the row under the press ("" = empty space)
+  Qt::KeyboardModifiers bandMods_;
+  QItemSelection bandBase_;      // the selection that stays while Ctrl/Shift is held
 
   ResultModel *resultModel_;
   ResultDelegate *resultDelegate_;

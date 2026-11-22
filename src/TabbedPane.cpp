@@ -7,6 +7,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 QString titleFor(const QString &path) {
@@ -14,22 +15,40 @@ QString titleFor(const QString &path) {
   return n.isEmpty() ? QStringLiteral("/") : n;
 }
 constexpr int kMaxClosed = 10;
+
+// Tab bar whose tabs all have the same width: the bar is divided equally, within 110..200 px.
+class EqualTabBar : public QTabBar {
+public:
+  using QTabBar::QTabBar;
+
+protected:
+  QSize tabSizeHint(int index) const override {
+    const QSize base = QTabBar::tabSizeHint(index);
+    const int w = std::clamp(width() / std::max(1, count()), 110, 200);
+    return {w, base.height()};
+  }
+};
+
+class EqualTabWidget : public QTabWidget {
+public:
+  EqualTabWidget() { setTabBar(new EqualTabBar); }
+};
 } // namespace
 
 TabbedPane::TabbedPane(Wire wire, QWidget *parent) : QWidget(parent), wire_(std::move(wire)) {
   using namespace mango::theme;
-  tabs_ = new QTabWidget;
+  tabs_ = new EqualTabWidget;
   tabs_->setDocumentMode(true);
-  tabs_->setMovable(true); // перетаскивание вкладок
-  tabs_->tabBar()->setAutoHide(true); // с одной вкладкой панель вкладок не показываем
+  tabs_->setMovable(true);            // tabs can be reordered by dragging
+  tabs_->tabBar()->setAutoHide(true); // with a single tab the tab bar is hidden
   tabs_->tabBar()->setExpanding(false);
   tabs_->tabBar()->setElideMode(Qt::ElideMiddle);
   tabs_->tabBar()->setDrawBase(false);
-  tabs_->tabBar()->installEventFilter(this); // средняя кнопка мыши закрывает вкладку
+  tabs_->tabBar()->installEventFilter(this); // the middle mouse button closes a tab
   tabs_->setStyleSheet(QStringLiteral("QTabWidget::pane{border:none;top:0px;}"
                                       "QTabBar{background:transparent;}"
                                       "QTabBar::tab{background:%1;color:%2;padding:5px 4px 5px 12px;"
-                                      "margin:0 4px 4px 0;border-radius:6px;min-width:60px;max-width:220px;}"
+                                      "margin:0 4px 4px 0;border-radius:6px;}"
                                       "QTabBar::tab:selected{background:%3;color:%4;}"
                                       "QTabBar::tab:hover:!selected{background:%3;}")
                            .arg(surface.name(), textDim.name(), elevated.name(), text.name()));
@@ -42,7 +61,7 @@ TabbedPane::TabbedPane(Wire wire, QWidget *parent) : QWidget(parent), wire_(std:
     if (FileSystemPane *p = paneAt(i)) {
       emit currentPaneChanged(p);
       if (isVisible()) {
-        p->focusView(); // переключили вкладку — клавиатура сразу в её списке
+        p->focusView(); // the tab was switched: the keyboard goes straight to its list
       }
     }
   });
@@ -71,11 +90,11 @@ FileSystemPane *TabbedPane::addTab(const QString &path) {
   if (!path.isEmpty()) {
     p->setPath(path);
   }
-  wire_(p); // окно подключает сигналы до того, как вкладка станет текущей
+  wire_(p); // the window connects its signals before the tab becomes current
   const int idx = tabs_->addTab(p, titleFor(p->path()));
   tabs_->setTabToolTip(idx, p->path());
 
-  // Своя кнопка закрытия «×»: стандартную иконку в тёмной теме не видно.
+  // Own close button "×": the standard icon is invisible in a dark theme.
   auto *btn = new QToolButton;
   btn->setText(QStringLiteral("×"));
   btn->setAutoRaise(true);
@@ -99,7 +118,7 @@ FileSystemPane *TabbedPane::addTab(const QString &path) {
 
 bool TabbedPane::closeTab(int index) {
   if (tabs_->count() <= 1 || index < 0 || index >= tabs_->count()) {
-    return false; // последнюю вкладку не закрываем
+    return false; // the last tab is never closed
   }
   FileSystemPane *p = paneAt(index);
   closed_.prepend(p->path());
@@ -107,7 +126,7 @@ bool TabbedPane::closeTab(int index) {
     closed_.removeLast();
   }
   emit paneRemoved(p);
-  tabs_->removeTab(index); // при смене текущей вкладки придёт currentChanged
+  tabs_->removeTab(index); // currentChanged arrives if the current tab changes
   p->deleteLater();
   return true;
 }

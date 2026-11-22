@@ -341,6 +341,10 @@ MainWindow::MainWindow() {
         banner_->showInfo(tr("Bookmark removed"), 2000);
       });
     }
+    if (!isProtectedFolder(path) && QFileInfo(path).isDir()) {
+  menu.addSeparator();
+  menu.addAction(tr("Move folder to trash…"), this, [this, path] { trashFolder(path); });
+}
     menu.exec(sidebar_->viewport()->mapToGlobal(vp));
   });
 
@@ -867,15 +871,69 @@ void MainWindow::deleteSelection(bool permanent) {
   if (paths.isEmpty()) {
     return;
   }
+  const QString what = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : tr("%1 items").arg(paths.size());
   if (!permanent) {
-    // The trash is fast and reversible: no confirmation, but still off the GUI thread.
-    runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
-               [paths] { return mango::fileops::moveToTrash(paths); });
+    bool hasFolder = false;
+    for (const QString &p : paths) {
+      const QFileInfo fi(p);
+      if (fi.isDir() && !fi.isSymLink()) {
+        hasFolder = true;
+        break;
+      }
+    }
+    const auto toTrash = [this, paths] {
+      runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
+                 [paths] { return mango::fileops::moveToTrash(paths); });
+    };
+    if (!hasFolder) {
+      toTrash(); // files only: quick and reversible, no confirmation
+      return;
+    }
+    const QString question = paths.size() == 1 ? tr("Move folder \"%1\" to the trash?").arg(what)
+                                               : tr("Move %1 to the trash? Folders are included.").arg(what);
+    banner_->ask(question, tr("Move to trash"), toTrash);
     return;
   }
-  const QString what = paths.size() == 1 ? QFileInfo(paths.first()).fileName() : tr("%1 items").arg(paths.size());
   banner_->ask(tr("Delete %1 permanently? This cannot be undone.").arg(what), tr("Delete"),
                [this, paths] { queue_->enqueue(OperationQueue::Kind::Delete, paths, QString()); });
+}
+
+// Folders that are never offered for deletion from the sidebar: system roots, the home folder,
+// the standard user folders and the mount points of drives.
+bool MainWindow::isProtectedFolder(const QString &path) const {
+  const QString p = QDir::cleanPath(path);
+  if (p == QLatin1String("/") || p.count(QLatin1Char('/')) <= 1 || p == QDir::cleanPath(QDir::homePath())) {
+    return true;
+  }
+  for (const auto loc : {QStandardPaths::HomeLocation, QStandardPaths::DocumentsLocation,
+                         QStandardPaths::DownloadLocation, QStandardPaths::PicturesLocation,
+                         QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation,
+                         QStandardPaths::DesktopLocation}) {
+    if (QDir::cleanPath(QStandardPaths::writableLocation(loc)) == p) {
+      return true;
+    }
+  }
+  for (const auto &d : drives_) {
+    if (QDir::cleanPath(d.second) == p) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void MainWindow::trashFolder(const QString &path) {
+  const QString name = QFileInfo(path).fileName();
+  banner_->ask(tr("Move folder \"%1\" to the trash?").arg(name), tr("Move to trash"), [this, path] {
+    if (active_->path() == path || active_->path().startsWith(path + QLatin1Char('/'))) {
+      active_->setPath(QFileInfo(path).absolutePath()); // do not stay inside a folder that is going away
+    }
+    bookmarks_.removeAll(path);
+    saveStore();
+    rebuildSidebar();
+    registerBookmarks();
+    runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
+               [path] { return mango::fileops::moveToTrash(QStringList{path}); });
+  });
 }
 
 // Drag and Drop: files were dropped on a pane or on a place in the sidebar. The action (Copy / Move / Link)

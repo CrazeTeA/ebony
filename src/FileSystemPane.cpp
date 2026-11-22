@@ -7,8 +7,10 @@
 #include "Theme.hpp"
 #include <QAction>
 #include <QClipboard>
+#include <QCollator>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
@@ -26,17 +28,22 @@
 #include <QLocale>
 #include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QProcess>
+#include <QScrollBar>
 #include <QSignalBlocker>
+#include <QSortFilterProxyModel>
 #include <QStackedWidget>
 #include <QStyle>
+#include <QStyleHints>
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QtConcurrent>
+#include <algorithm>
 #include <atomic>
 #include <functional>
 
@@ -44,6 +51,7 @@ namespace {
 constexpr qint64 kSizeUnknown = -1;
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
+const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
 
 // The key "as on a Latin layout". The hardware code (xkb keycode) is used so that
 // Ctrl+A/C/F/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
@@ -194,13 +202,104 @@ public:
     return true; // the event is accepted; rows are not removed from the model (removeRows is not implemented)
   }
 };
+
+// Sorting: folders always come first, whatever the column and the order; names are compared naturally
+// ("file2" before "file10"). QFileSystemModel itself does this only for the Name column.
+class PaneProxy : public QSortFilterProxyModel {
+public:
+  explicit PaneProxy(QObject *parent) : QSortFilterProxyModel(parent) {
+    collator_.setNumericMode(true);
+    collator_.setCaseSensitivity(Qt::CaseInsensitive);
+  }
+
+protected:
+  bool lessThan(const QModelIndex &l, const QModelIndex &r) const override {
+    const auto *fs = qobject_cast<const QFileSystemModel *>(sourceModel());
+    if (fs == nullptr) {
+      return QSortFilterProxyModel::lessThan(l, r);
+    }
+    const bool ld = fs->isDir(l);
+    const bool rd = fs->isDir(r);
+    if (ld != rd) {
+      // The comparison is inverted for the descending order, so folders stay on top in both orders.
+      return ld == (sortOrder() == Qt::AscendingOrder);
+    }
+    switch (l.column()) {
+    case 1:
+      if (!ld) {
+        const qint64 a = fs->size(l);
+        const qint64 b = fs->size(r);
+        if (a != b) {
+          return a < b;
+        }
+      }
+      break;
+    case 3: {
+      const QDateTime a = fs->lastModified(l);
+      const QDateTime b = fs->lastModified(r);
+      if (a != b) {
+        return a < b;
+      }
+      break;
+    }
+    default: break;
+    }
+    return collator_.compare(fs->fileName(l), fs->fileName(r)) < 0;
+  }
+
+private:
+  QCollator collator_;
+};
+
+// Icon grid: the same look as the default one, but items cut to the clipboard are drawn dimmed.
+class DimDelegate : public QStyledItemDelegate {
+public:
+  DimDelegate(const QSet<QString> &cut, QObject *parent) : QStyledItemDelegate(parent), cut_(cut) {}
+  void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &idx) const override {
+    if (cut_.contains(idx.data(QFileSystemModel::FilePathRole).toString())) {
+      p->save();
+      p->setOpacity(0.4);
+      QStyledItemDelegate::paint(p, o, idx);
+      p->restore();
+    } else {
+      QStyledItemDelegate::paint(p, o, idx);
+    }
+  }
+
+private:
+  const QSet<QString> &cut_;
+};
 } // namespace
 
+// The rubber band: a rectangle in the accent color of the theme, drawn over the list.
+class BandWidget : public QWidget {
+public:
+  explicit BandWidget(QWidget *parent) : QWidget(parent) {
+    setAttribute(Qt::WA_TransparentForMouseEvents);
+    setStyleSheet(QStringLiteral("background:transparent;")); // the global QSS would paint a solid background
+    hide();
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    QColor fill = mango::theme::accent;
+    fill.setAlpha(46);
+    QColor line = mango::theme::accent;
+    line.setAlpha(210);
+    p.setPen(QPen(line, 1));
+    p.setBrush(fill);
+    p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 3, 3);
+  }
+};
+
 // Delegate: icon by type + name + git tag on the right; sizes in decimal units.
+// Items cut to the clipboard are drawn dimmed.
 class FileDelegate : public QStyledItemDelegate {
 public:
-  FileDelegate(const FileSystemPane *pane, QFileSystemModel *m)
-      : QStyledItemDelegate(const_cast<FileSystemPane *>(pane)), pane_(pane), m_(m) {}
+  FileDelegate(const FileSystemPane *pane, const QSortFilterProxyModel *proxy, const QFileSystemModel *fs)
+      : QStyledItemDelegate(const_cast<FileSystemPane *>(pane)), pane_(pane), proxy_(proxy), fs_(fs) {}
 
   QSize sizeHint(const QStyleOptionViewItem &o, const QModelIndex &) const override {
     return {o.rect.width(), mango::theme::metrics::rowHeight};
@@ -212,7 +311,7 @@ public:
     if (auto *le = qobject_cast<QLineEdit *>(ed)) {
       const QString t = le->text();
       const int dot = t.lastIndexOf(QLatin1Char('.'));
-      le->setSelection(0, (dot > 0 && !m_->isDir(idx)) ? dot : static_cast<int>(t.size()));
+      le->setSelection(0, (dot > 0 && !fs_->isDir(proxy_->mapToSource(idx))) ? dot : static_cast<int>(t.size()));
     }
   }
 
@@ -223,8 +322,14 @@ public:
 
   void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &idx) const override {
     using namespace mango::theme;
+    const QModelIndex nameIdx = idx.sibling(idx.row(), 0);
+    const QModelIndex srcName = proxy_->mapToSource(nameIdx);
+    const QString path = fs_->filePath(srcName);
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
+    if (pane_->cutPaths_.contains(path)) {
+      p->setOpacity(0.42); // cut: the item is still there, but visibly "on its way"
+    }
     const QRect r = o.rect.adjusted(2, 1, -2, -1);
     const bool sel = (o.state & QStyle::State_Selected) != 0;
     const bool hov = (o.state & QStyle::State_MouseOver) != 0;
@@ -238,8 +343,8 @@ public:
       p->drawRoundedRect(QRect(r.left(), r.top() + 4, 2, r.height() - 8), 1, 1);
     }
     if (idx.column() == 0) {
-      const bool isDir = m_->isDir(idx);
-      const QChar g = pane_->git_.value(m_->filePath(idx));
+      const bool isDir = fs_->isDir(srcName);
+      const QChar g = pane_->git_.value(path);
       int right = r.right() - 6;
       if (!g.isNull()) {
         p->setPen(gitColor(g));
@@ -257,29 +362,28 @@ public:
       const QRect textRect(icr.right() + 8, r.top(), right - icr.right() - 8, r.height());
       p->drawText(textRect, Qt::AlignVCenter, p->fontMetrics().elidedText(name, Qt::ElideMiddle, textRect.width()));
     } else if (idx.column() == 1) {
-      const QModelIndex nameIdx = idx.sibling(idx.row(), 0);
       QString sz;
-      if (m_->isDir(nameIdx)) {
-        const qint64 s = pane_->dirSizes_.value(m_->filePath(nameIdx), kSizePending);
+      if (fs_->isDir(srcName)) {
+        const qint64 s = pane_->dirSizes_.value(path, kSizePending);
         sz = s >= 0 ? mango::format::size(s) : (s == kSizePending ? QStringLiteral("…") : QStringLiteral("—"));
       } else {
-        sz = mango::format::size(m_->size(nameIdx));
+        sz = mango::format::size(fs_->size(srcName));
       }
       p->setPen(textDim);
       p->drawText(r.adjusted(4, 0, -8, 0), Qt::AlignVCenter | Qt::AlignRight, sz);
     } else {
       // Date and time in a fixed format; the column is wider than the text so it does not touch the scrollbar.
-      const QModelIndex nameIdx = idx.sibling(idx.row(), 0);
       p->setPen(textDim);
       p->drawText(r.adjusted(10, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                  m_->lastModified(nameIdx).toString(QStringLiteral("dd.MM.yyyy HH:mm")));
+                  fs_->lastModified(srcName).toString(QStringLiteral("dd.MM.yyyy HH:mm")));
     }
     p->restore();
   }
 
 private:
   const FileSystemPane *pane_;
-  QFileSystemModel *m_;
+  const QSortFilterProxyModel *proxy_;
+  const QFileSystemModel *fs_;
 };
 
 FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
@@ -290,6 +394,10 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   model_->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
   model_->setNameFilterDisables(false);
   model_->setReadOnly(false); // needed for rename, mkdir and the Drag and Drop flags
+
+  proxy_ = new PaneProxy(this);
+  proxy_->setSourceModel(model_);
+  proxy_->setDynamicSortFilter(true);
 
   // Files dropped on the pane: drop what makes no sense (already in this folder, a folder into itself)
   // and hand the rest to the window, which queues the job. If there is nothing to do, stay silent.
@@ -316,15 +424,17 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   summaryTimer_->setInterval(60);
   connect(summaryTimer_, &QTimer::timeout, this, &FileSystemPane::updateSummary);
 
-  auto *delegate = new FileDelegate(this, model_);
+  auto *delegate = new FileDelegate(this, proxy_, model_);
   tree_ = new QTreeView;
   grid_ = new QListView;
-  tree_->setModel(model_);
-  grid_->setModel(model_);
+  tree_->setModel(proxy_);
+  grid_->setModel(proxy_);
   tree_->setItemDelegate(delegate);
+  grid_->setItemDelegate(new DimDelegate(cutPaths_, this));
   tree_->setRootIsDecorated(false);
   tree_->setUniformRowHeights(true);
   tree_->setItemsExpandable(false);
+  tree_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel); // the rubber band works in pixels
   tree_->setSortingEnabled(true);
   tree_->sortByColumn(0, Qt::AscendingOrder);
   tree_->setMouseTracking(true);
@@ -362,11 +472,31 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
     connect(v, &QAbstractItemView::activated, this, &FileSystemPane::openIndex);
     connect(v->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &c) {
       if (c.isValid()) {
-        emit currentFileChanged(model_->filePath(c));
+        emit currentFileChanged(pathAt(c));
       }
     });
     connect(v->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { summaryTimer_->start(); });
   }
+
+  // Rubber-band selection of the list: the rectangle is drawn by BandWidget; while the mouse is outside
+  // the viewport a timer scrolls the list.
+  band_ = new BandWidget(tree_->viewport());
+  bandTimer_ = new QTimer(this);
+  bandTimer_->setInterval(30);
+  connect(bandTimer_, &QTimer::timeout, this, [this] {
+    if (!bandPressed_) {
+      return;
+    }
+    const QPoint p = tree_->viewport()->mapFromGlobal(QCursor::pos());
+    QScrollBar *sb = tree_->verticalScrollBar();
+    const int h = tree_->viewport()->height();
+    if (p.y() < 0) {
+      sb->setValue(sb->value() + p.y() / 2 - 2);
+    } else if (p.y() > h) {
+      sb->setValue(sb->value() + (p.y() - h) / 2 + 2);
+    }
+    updateBand(p);
+  });
 
   stack_ = new QStackedWidget;
   stack_->addWidget(tree_);
@@ -424,8 +554,12 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
       QTimer::singleShot(0, this, [this] { tryRestore(true); });
     }
   });
-  connect(model_, &QAbstractItemModel::rowsInserted, this, [this] { summaryTimer_->start(); });
-  connect(model_, &QAbstractItemModel::rowsRemoved, this, [this] { summaryTimer_->start(); });
+  connect(proxy_, &QAbstractItemModel::rowsInserted, this, [this] { summaryTimer_->start(); });
+  connect(proxy_, &QAbstractItemModel::rowsRemoved, this, [this] { summaryTimer_->start(); });
+
+  // Items cut with Ctrl+X are drawn dimmed until they are pasted or the clipboard changes.
+  connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &FileSystemPane::refreshCutMarks);
+  refreshCutMarks();
   setPath(QDir::homePath());
 }
 
@@ -438,6 +572,39 @@ FileSystemPane::~FileSystemPane() {
 
 QAbstractItemView *FileSystemPane::view() const {
   return gridMode_ ? static_cast<QAbstractItemView *>(grid_) : static_cast<QAbstractItemView *>(tree_);
+}
+
+QString FileSystemPane::pathAt(const QModelIndex &viewIdx) const {
+  return viewIdx.isValid() ? model_->filePath(proxy_->mapToSource(viewIdx)) : QString();
+}
+
+bool FileSystemPane::isDirAt(const QModelIndex &viewIdx) const {
+  return viewIdx.isValid() && model_->isDir(proxy_->mapToSource(viewIdx));
+}
+
+QModelIndex FileSystemPane::viewIndexOf(const QString &path) const {
+  const QModelIndex src = model_->index(path);
+  return src.isValid() ? proxy_->mapFromSource(src) : QModelIndex();
+}
+
+// Reads the clipboard: if it holds a "cut" (the gnome-copied-files format with the first line "cut"),
+// the paths are remembered and drawn dimmed.
+void FileSystemPane::refreshCutMarks() {
+  QSet<QString> now;
+  const QMimeData *md = QGuiApplication::clipboard()->mimeData();
+  if (md != nullptr && md->hasUrls() &&
+      QString::fromUtf8(md->data(kGnomeCopied)).startsWith(QLatin1String("cut"))) {
+    for (const QUrl &u : md->urls()) {
+      if (u.isLocalFile()) {
+        now.insert(u.toLocalFile());
+      }
+    }
+  }
+  if (now != cutPaths_) {
+    cutPaths_ = now;
+    tree_->viewport()->update();
+    grid_->viewport()->update();
+  }
 }
 
 // What to select in newPath after moving there from oldPath.
@@ -470,9 +637,10 @@ void FileSystemPane::setPath(const QString &dir) {
     pendingSelect_ = restoreTargetFor(newPath, oldPath);
   }
   ++scanGen_; // cancel the size scan of the previous folder
+  finishBand();
   path_ = newPath;
   closeSearch(false); // a search belongs to the folder it was started in
-  const QModelIndex root = model_->setRootPath(path_);
+  const QModelIndex root = proxy_->mapFromSource(model_->setRootPath(path_));
   tree_->setRootIndex(root);
   grid_->setRootIndex(root);
   crumbs_->setPath(path_);
@@ -491,8 +659,8 @@ void FileSystemPane::tryRestore(bool final) {
     return;
   }
   const QModelIndex root = view()->rootIndex();
-  const QModelIndex idx = model_->index(pendingSelect_);
-  const bool ok = idx.isValid() && idx.parent() == root && model_->rowCount(root) > 0;
+  const QModelIndex idx = viewIndexOf(pendingSelect_);
+  const bool ok = idx.isValid() && idx.parent() == root && proxy_->rowCount(root) > 0;
   if (ok) {
     view()->setCurrentIndex(idx);
     view()->scrollTo(idx, QAbstractItemView::PositionAtCenter);
@@ -515,11 +683,11 @@ void FileSystemPane::scanDirSizes() {
   const int gen = ++scanGen_;
   QStringList dirs;
   const QModelIndex root = view()->rootIndex();
-  const int rows = model_->rowCount(root);
+  const int rows = proxy_->rowCount(root);
   for (int r = 0; r < rows; ++r) {
-    const QModelIndex i = model_->index(r, 0, root);
-    if (model_->isDir(i)) {
-      dirs << model_->filePath(i);
+    const QModelIndex i = proxy_->index(r, 0, root);
+    if (isDirAt(i)) {
+      dirs << pathAt(i);
     }
   }
   if (dirs.isEmpty()) {
@@ -555,7 +723,7 @@ void FileSystemPane::updateSummary() {
     emit summaryChanged(summary_);
     return;
   }
-  const int count = model_->rowCount(view()->rootIndex());
+  const int count = proxy_->rowCount(view()->rootIndex());
   int selected = 0;
   qint64 bytes = 0;
   const QModelIndexList sel = view()->selectionModel()->selectedIndexes();
@@ -564,8 +732,8 @@ void FileSystemPane::updateSummary() {
       continue;
     }
     ++selected;
-    if (!model_->isDir(i)) {
-      bytes += model_->size(i);
+    if (!isDirAt(i)) {
+      bytes += model_->size(proxy_->mapToSource(i));
     }
   }
   summary_ = tr("Items: %1").arg(count);
@@ -577,17 +745,14 @@ void FileSystemPane::updateSummary() {
 
 void FileSystemPane::goUp() { setPath(QFileInfo(path_).dir().absolutePath()); }
 
-QString FileSystemPane::currentFile() const {
-  const auto i = view()->currentIndex();
-  return i.isValid() ? model_->filePath(i) : QString();
-}
+QString FileSystemPane::currentFile() const { return pathAt(view()->currentIndex()); }
 
 QStringList FileSystemPane::selectedPaths() const {
   QStringList out;
   const QModelIndexList sel = view()->selectionModel()->selectedIndexes();
   for (const QModelIndex &i : sel) {
     if (i.column() == 0) {
-      out << model_->filePath(i);
+      out << pathAt(i);
     }
   }
   if (out.isEmpty()) {
@@ -607,24 +772,18 @@ void FileSystemPane::renameCurrent() {
 }
 
 void FileSystemPane::newFolder() {
+  closeSearch(false); // the new folder has to be visible in the normal list
   QString name = tr("New folder");
   const QDir d(path_);
   for (int n = 2; d.exists(name); ++n) {
     name = tr("New folder %1").arg(n);
   }
-  const QModelIndex idx = model_->mkdir(view()->rootIndex(), name);
+  const QModelIndex idx = model_->mkdir(model_->index(path_), name);
   if (!idx.isValid()) {
     return;
   }
-  // The index shows up in the view a bit later: start the editor deferred.
-  QTimer::singleShot(0, this, [this, pidx = QPersistentModelIndex(idx)] {
-    if (pidx.isValid()) {
-      const QModelIndex i = pidx;
-      view()->setCurrentIndex(i);
-      view()->scrollTo(i);
-      view()->edit(i);
-    }
-  });
+  // The proxy learns about the new row a bit later: start the editor as soon as the item shows up.
+  renameWhenVisible(d.filePath(name), 40);
 }
 
 // New empty file with a unique name. The model learns about it through inotify with a small delay,
@@ -646,7 +805,7 @@ void FileSystemPane::newFile() {
 }
 
 void FileSystemPane::renameWhenVisible(const QString &path, int attempts) {
-  const QModelIndex idx = model_->index(path);
+  const QModelIndex idx = viewIndexOf(path);
   if (idx.isValid() && idx.parent() == view()->rootIndex()) {
     const QModelIndex name = idx.siblingAtColumn(0);
     view()->setCurrentIndex(name);
@@ -665,8 +824,11 @@ void FileSystemPane::selectAllItems() {
 }
 
 void FileSystemPane::openIndex(const QModelIndex &i) {
-  const QString p = model_->filePath(i);
-  if (model_->isDir(i)) {
+  const QString p = pathAt(i);
+  if (p.isEmpty()) {
+    return;
+  }
+  if (isDirAt(i)) {
     setPath(p);
   } else {
     QDesktopServices::openUrl(QUrl::fromLocalFile(p));
@@ -701,6 +863,136 @@ void FileSystemPane::focusView() { view()->setFocus(); }
 void FileSystemPane::sendKey(int key) {
   QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
   QCoreApplication::sendEvent(view(), &press);
+}
+
+// ---------- Rubber-band selection (list view) ----------
+
+// The icon and the name of a row are the handle for dragging the file; the rest of the row (to the right
+// of the name, and the Size and Date columns) is free space where a rubber band can be started.
+bool FileSystemPane::inBlankZone(const QModelIndex &idx, const QPoint &pos) const {
+  if (!idx.isValid() || idx.column() != 0) {
+    return true;
+  }
+  const QRect r = tree_->visualRect(idx).adjusted(2, 1, -2, -1);
+  const int nameEnd = r.left() + 8 + 16 + 8 + tree_->fontMetrics().horizontalAdvance(idx.data().toString());
+  return pos.x() > nameEnd + 4;
+}
+
+void FileSystemPane::finishBand() {
+  bandPressed_ = false;
+  bandActive_ = false;
+  bandHitPath_.clear();
+  bandBase_.clear();
+  if (bandTimer_ != nullptr) {
+    bandTimer_->stop();
+  }
+  if (band_ != nullptr) {
+    band_->hide();
+  }
+}
+
+// pos is in viewport coordinates. The anchor is kept in content coordinates, so it stays on the same
+// place of the list while the list scrolls under the mouse.
+void FileSystemPane::updateBand(const QPoint &pos) {
+  QScrollBar *sb = tree_->verticalScrollBar();
+  const int scroll = sb->value();
+  const QPoint origin = bandOrigin_ - QPoint(0, scroll);
+  if (!bandActive_) {
+    if ((pos - origin).manhattanLength() < QGuiApplication::styleHints()->startDragDistance()) {
+      return;
+    }
+    bandActive_ = true;
+    bandTimer_->start();
+  }
+  band_->setGeometry(QRect(origin, pos).normalized().intersected(tree_->viewport()->rect()));
+  band_->show();
+  band_->raise();
+
+  QItemSelection sel;
+  const QAbstractItemModel *m = tree_->model();
+  const QModelIndex root = tree_->rootIndex();
+  const int rows = m->rowCount(root);
+  if (rows > 0) {
+    const int rowH = std::max(1, tree_->visualRect(m->index(0, 0, root)).height());
+    const QRect rc = QRect(bandOrigin_, pos + QPoint(0, scroll)).normalized(); // content coordinates
+    if (rc.top() < rows * rowH) { // a band that lies entirely below the last row selects nothing
+      const int r0 = std::clamp(rc.top() / rowH, 0, rows - 1);
+      const int r1 = std::clamp(rc.bottom() / rowH, 0, rows - 1);
+      sel.select(m->index(r0, 0, root), m->index(r1, m->columnCount(root) - 1, root));
+    }
+  }
+  QItemSelection total = bandBase_;
+  total.merge(sel, QItemSelectionModel::Select);
+  tree_->selectionModel()->select(total, QItemSelectionModel::ClearAndSelect);
+}
+
+bool FileSystemPane::handleBandEvent(QEvent *e) {
+  switch (e->type()) {
+  case QEvent::MouseButtonPress: {
+    auto *me = static_cast<QMouseEvent *>(e);
+    if (me->button() != Qt::LeftButton) {
+      return false;
+    }
+    const QPoint pos = me->position().toPoint();
+    const QModelIndex hit = tree_->indexAt(pos);
+    if (!inBlankZone(hit, pos)) {
+      return false; // icon or name: normal selection and file dragging
+    }
+    tree_->setFocus();
+    bandPressed_ = true;
+    bandActive_ = false;
+    bandMods_ = me->modifiers();
+    bandHitPath_ = hit.isValid() ? pathAt(hit) : QString();
+    bandOrigin_ = pos + QPoint(0, tree_->verticalScrollBar()->value());
+    bandBase_ = (bandMods_ & (Qt::ControlModifier | Qt::ShiftModifier)) ? tree_->selectionModel()->selection()
+                                                                          : QItemSelection();
+    return true;
+  }
+  case QEvent::MouseMove: {
+    if (!bandPressed_) {
+      return false;
+    }
+    updateBand(static_cast<QMouseEvent *>(e)->position().toPoint());
+    return true;
+  }
+  case QEvent::MouseButtonRelease: {
+    if (!bandPressed_) {
+      return false;
+    }
+    const bool wasActive = bandActive_;
+    const QString hitPath = bandHitPath_;
+    const Qt::KeyboardModifiers mods = bandMods_;
+    finishBand();
+    if (!wasActive) {
+      // A plain click: on a row it selects the row, on empty space it clears the selection.
+      QItemSelectionModel *sm = tree_->selectionModel();
+      const QModelIndex hit = hitPath.isEmpty() ? QModelIndex() : viewIndexOf(hitPath);
+      if (hit.isValid()) {
+        sm->select(hit, ((mods & Qt::ControlModifier) ? QItemSelectionModel::Toggle : QItemSelectionModel::ClearAndSelect) |
+                            QItemSelectionModel::Rows);
+        sm->setCurrentIndex(hit, QItemSelectionModel::NoUpdate);
+      } else if (!(mods & (Qt::ControlModifier | Qt::ShiftModifier))) {
+        sm->clearSelection();
+      }
+    }
+    return true;
+  }
+  case QEvent::MouseButtonDblClick: {
+    auto *me = static_cast<QMouseEvent *>(e);
+    if (me->button() != Qt::LeftButton) {
+      return false;
+    }
+    const QPoint pos = me->position().toPoint();
+    const QModelIndex hit = tree_->indexAt(pos);
+    if (hit.isValid() && inBlankZone(hit, pos)) {
+      openIndex(hit); // the press was handled by the band, so the view would not recognize the double click
+      return true;
+    }
+    return false;
+  }
+  default:
+    return false;
+  }
 }
 
 // ---------- Search ----------
@@ -863,8 +1155,8 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
 
   if (hit.isValid()) {
     const QModelIndex nameIdx = hit.siblingAtColumn(0);
-    const QString target = model_->filePath(nameIdx);
-    const bool isDir = model_->isDir(nameIdx);
+    const QString target = pathAt(nameIdx);
+    const bool isDir = isDirAt(nameIdx);
     const QStringList sel = selectedPaths();
     const bool multi = sel.size() > 1;
 
@@ -942,6 +1234,9 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
       }
     }
     showContextMenu(vp, global);
+    return true;
+  }
+  if (o == tree_->viewport() && handleBandEvent(e)) {
     return true;
   }
   if (e->type() != QEvent::KeyPress) {
