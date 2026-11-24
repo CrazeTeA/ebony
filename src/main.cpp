@@ -11,6 +11,7 @@
 #include <QStyleFactory>
 #include <QUrl>
 #include <memory>
+#include "FileManagerService.hpp"
 
 namespace {
 // A command line argument (path, relative path, ~, file:// URL) -> absolute local path; "" if unsupported.
@@ -113,5 +114,9 @@ int main(int argc, char *argv[]) {
       });
     }
   }
+  if (reuse) {
+    (new FileManagerService(&w))->start(); // owned by the window
+  }
+
   return app.exec();
 }

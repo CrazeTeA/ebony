@@ -7,12 +7,13 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# По умолчанию ставим в домашний каталог: sudo не нужен, лаунчер находит ярлык в ~/.local/share/applications.
+# Install into the home directory by default: no sudo needed, and the launcher finds the shortcut
+# in ~/.local/share/applications.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
   set(CMAKE_INSTALL_PREFIX "$ENV{HOME}/.local" CACHE PATH "Install prefix" FORCE)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network DBus
         OPTIONAL_COMPONENTS Pdf)
 
 add_executable(ebony
@@ -20,10 +21,8 @@ add_executable(ebony
         src/Banner.cpp src/FileOps.cpp src/OperationQueue.cpp src/OperationsPanel.cpp
         src/TabbedPane.cpp src/Keymap.cpp src/SyntaxHighlighter.cpp
         src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp
-        src/SearchEngine.hpp
-        src/SearchResults.cpp
-        src/SearchEngine.cpp)
-
+        src/SearchEngine.cpp src/SearchResults.cpp
+        src/FileManagerService.cpp)
 
 target_compile_options(ebony PRIVATE
         -Wall -Wextra -Wpedantic
@@ -31,11 +30,12 @@ target_compile_options(ebony PRIVATE
 target_compile_definitions(ebony PRIVATE
         QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_USE_QSTRINGBUILDER
         EBONY_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ebony PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network)
+target_link_libraries(ebony PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::DBus)
 
 if(TARGET Qt6::Pdf)
   target_link_libraries(ebony PRIVATE Qt6::Pdf)
-  # Имя макроса пока прежнее: оно используется в PreviewPanel.cpp
+  # The macro keeps its old name: it is used in PreviewPanel.cpp
   target_compile_definitions(ebony PRIVATE MANGO_HAS_PDF)
   message(STATUS "Qt6 Pdf: found, PDF preview enabled")
 else()
@@ -54,11 +54,12 @@ if(ipo_ok)
   set_property(TARGET ebony PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
-# ---------- Установка: cmake --build <build> --target install ----------
+# ---------- Install: cmake --build <build> --target install ----------
 include(GNUInstallDirs)
 install(TARGETS ebony RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/ebony.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/ebony.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES data/org.freedesktop.FileManager1.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES docs/THEMES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 # Search engine benchmark: cmake --build build-release --target searchbench
