@@ -3,11 +3,19 @@ Type=Application
 Version=1.0
 Name=Ebony
 GenericName=File Manager
+GenericName[ru]=Файловый менеджер
 Comment=Keyboard-first file manager
 Comment[ru]=Файловый менеджер с управлением с клавиатуры
-Exec=ebony
+Exec=ebony %U
 Icon=ebony
 Terminal=false
 Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
 Keywords=files;folders;explorer;manager;
 StartupWMClass=ebony
+Actions=NewWindow;
+
+[Desktop Action NewWindow]
+Name=New window
+Name[ru]=Новое окно
+Exec=ebony --new-instance

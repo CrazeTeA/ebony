@@ -44,6 +44,7 @@ public:
   explicit FileSystemPane(QWidget *parent = nullptr);
   ~FileSystemPane() override;
   void setPath(const QString &dir);
+  void revealPath(const QString &path); // shows the folder of a file with the file selected
   QString path() const { return path_; }
   QString currentFile() const;
   QStringList selectedPaths() const; // selected items (or the current one if nothing is selected)

@@ -12,7 +12,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
   set(CMAKE_INSTALL_PREFIX "$ENV{HOME}/.local" CACHE PATH "Install prefix" FORCE)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network
         OPTIONAL_COMPONENTS Pdf)
 
 add_executable(ebony
@@ -31,7 +31,7 @@ target_compile_options(ebony PRIVATE
 target_compile_definitions(ebony PRIVATE
         QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_USE_QSTRINGBUILDER
         EBONY_VERSION="${PROJECT_VERSION}")
-target_link_libraries(ebony PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent)
+target_link_libraries(ebony PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network)
 
 if(TARGET Qt6::Pdf)
   target_link_libraries(ebony PRIVATE Qt6::Pdf)

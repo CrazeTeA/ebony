@@ -898,6 +898,36 @@ void MainWindow::deleteSelection(bool permanent) {
                [this, paths] { queue_->enqueue(OperationQueue::Kind::Delete, paths, QString()); });
 }
 
+void MainWindow::openPaths(const QStringList &paths, bool startup) {
+  bool reuseCurrent = startup;
+  for (const QString &p : paths) {
+    const QFileInfo fi(p);
+    const QString dir = fi.isDir() ? fi.absoluteFilePath() : fi.absolutePath();
+    if (!QFileInfo(dir).isDir() || active_ == nullptr) {
+      continue;
+    }
+    FileSystemPane *pane = active_;
+    if (reuseCurrent) {
+      pane->setPath(dir);
+      reuseCurrent = false;
+    } else if (TabbedPane *area = areaOf(active_)) {
+      pane = area->addTab(dir);
+      setActivePane(pane);
+    }
+    if (!fi.isDir()) {
+      pane->revealPath(fi.absoluteFilePath());
+    }
+  }
+  // The window may be minimized or hidden behind others when a second launch hands over a path.
+  setWindowState(windowState() & ~Qt::WindowMinimized);
+  show();
+  raise();
+  activateWindow();
+  if (active_ != nullptr) {
+    active_->focusView();
+  }
+}
+
 // Folders that are never offered for deletion from the sidebar: system roots, the home folder,
 // the standard user folders and the mount points of drives.
 bool MainWindow::isProtectedFolder(const QString &path) const {

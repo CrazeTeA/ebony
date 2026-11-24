@@ -652,6 +652,11 @@ void FileSystemPane::setPath(const QString &dir) {
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
 }
 
+void FileSystemPane::revealPath(const QString &path) {
+  setPath(QFileInfo(path).absolutePath());
+  pendingSelect_ = path; // selected and scrolled into view once the folder is shown
+}
+
 // Selects and centers pendingSelect_ once the item is already in the model.
 // final=true is the last attempt (after directoryLoaded): the target is dropped in any case.
 void FileSystemPane::tryRestore(bool final) {
