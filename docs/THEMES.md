@@ -44,11 +44,11 @@ accent = #FF9E64
 |---|---|
 | `bg` | Window background. |
 | `surface` | Panel background (files, preview, sidebar). |
-| `elevated` | Raised or highlighted things: menus, input fields, the selected row. |
+| `elevated` | Raised or highlighted things: menus, input fields, the selected row, cards. |
 | `border` | Borders and separators. |
-| `text` | Main text. |
+| `text` | Main text. Also the color of the close cross. |
 | `textDim` | Secondary text (sizes, dates, captions). |
-| `accent` | Accent: active panel, selection, folders, progress. |
+| `accent` | Accent: active panel, selection, folders, progress, the rubber-band selection, the close cross on hover. |
 
 ### `[metrics]`
 
@@ -73,18 +73,23 @@ Colors of code highlighting in the preview: `keyword`, `type`, `string`, `number
 
 ### `[widget.<name>]`: parameters of custom-drawn widgets
 
-Part of the interface is drawn by Ebony itself (the copy progress bar, list rows, icons). Their look is
-chosen with parameters. Every parameter has a default (the "standard widget"): a theme only lists what it
-wants to change.
+Part of the interface is drawn by Ebony itself (the copy progress bar, list rows, icons, close crosses).
+Their look is chosen with parameters. Every parameter has a default (the "standard widget"): a theme only
+lists what it wants to change.
 
 | Section | Parameter | Values | Status |
 |---|---|---|---|
 | `[widget.reveal]` | `style` | `circle`, `dots`, `wipe` | works |
+| `[widget.close]` | `style` | `cross`, `dots` | works |
 | `[widget.progress]` | `shape` | `bar`, `dots` | parsed; the widget will use it in an upcoming update |
 | `[widget.progress]` | `dotSize`, `dotGap` | number, px | same |
 | `[widget.row]` | `selection` | `bar`, `fill`, `dot` | same |
 | `[widget.row]` | `hover` | `fill`, `outline` | same |
 | `[widget.icons]` | `style` | `color`, `mono` | same |
+
+`[widget.close]` is the cross of the tabs and of the cards (for example, the file properties card). By
+default it follows `[widget.progress] shape`: a theme with dotted progress (Nothing) gets a cross made of
+dots, every other theme gets a plain cross. Set `style` to choose explicitly.
 
 Color values in parameters may use theme tokens: `bg`, `surface`, `elevated`, `border`, `text`, `textDim`,
 `accent`.
@@ -114,7 +119,7 @@ Object names (`objectName`) of the key widgets, for selectors like `QFrame#Surfa
 | `Surface` | A file panel (the active one has the property `active="true"`). |
 | `Preview` | The preview panel. |
 | `Sidebar` | The sidebar. |
-| `Overlay` | Floating cards: command palette, banner, operations queue. |
+| `Overlay` | Floating cards: command palette, banner, operations queue, file properties. |
 | `BannerAccept` | The confirm button in the banner. |
 | `ThemeChip` | The theme name in the bottom-right corner. |
 | `PreviewMessage`, `PreviewCaption` | Messages and caption in the preview. |
@@ -139,6 +144,9 @@ size    = 12
 [widget.reveal]
 style = wipe              ; a wipe instead of dots
 
+[widget.close]
+style = cross             ; a plain cross instead of dots
+
 [qss]
 QFrame#Surface[active="true"] { border:1px solid @accent; }
 QPushButton { border-radius:0; }
@@ -155,6 +163,17 @@ base = ivory
 bg      = #FAF7F0
 surface = #FFFFFF
 accent  = #C2410C
+```
+
+### A dark theme with dotted close crosses
+
+```ini
+[meta]
+name = Dotted
+base = ebony
+
+[widget.close]
+style = dots
 ```
 
 ## How it works

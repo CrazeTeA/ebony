@@ -1,6 +1,8 @@
 #include "MainWindow.hpp"
+#include "Archive.hpp"
 #include "Banner.hpp"
 #include "CommandPalette.hpp"
+#include "CompressPanel.hpp"
 #include "FileSystemPane.hpp"
 #include "Keymap.hpp"
 #include "OperationQueue.hpp"
@@ -342,9 +344,9 @@ MainWindow::MainWindow() {
       });
     }
     if (!isProtectedFolder(path) && QFileInfo(path).isDir()) {
-  menu.addSeparator();
-  menu.addAction(tr("Move folder to trash…"), this, [this, path] { trashFolder(path); });
-}
+      menu.addSeparator();
+      menu.addAction(tr("Move folder to trash…"), this, [this, path] { trashFolder(path); });
+    }
     menu.exec(sidebar_->viewport()->mapToGlobal(vp));
   });
 
@@ -393,6 +395,28 @@ MainWindow::MainWindow() {
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
+
+  // Archives (extract, browse, compress) run in the background; the banner shows what is going on.
+  archives_ = new ArchiveManager(this);
+  connect(archives_, &ArchiveManager::busy, this, [this](const QString &t) { banner_->showBusy(t); });
+  connect(archives_, &ArchiveManager::done, this,
+          [this](const QString &t, bool ok) { banner_->showInfo(t, ok ? 3500 : 8000); });
+  connect(archives_, &ArchiveManager::browseReady, this, [this](const QString &dir, qulonglong tag) {
+    FileSystemPane *target = nullptr;
+    for (FileSystemPane *p : allPanes()) {
+      if (tag != 0 && reinterpret_cast<quintptr>(p) == static_cast<quintptr>(tag)) {
+        target = p; // the pane that asked (it may be gone by now)
+      }
+    }
+    if (target != nullptr) {
+      target->setPath(dir);
+      target->focusView();
+    } else {
+      TabbedPane *a = areaOf(active_);
+      (a != nullptr ? a : areaL_)->addTab(dir);
+    }
+    banner_->showInfo(tr("Viewing a temporary copy: changes are not saved to the archive"), 5000);
+  });
 
   // Result of a queued operation: "Copied 3 items to Documents · 1 renamed".
   connect(queue_, &OperationQueue::jobFinished, this,
@@ -587,6 +611,10 @@ void MainWindow::wirePane(FileSystemPane *p) {
   });
   connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
+  connect(p, &FileSystemPane::archiveAction, this,
+          [this, p](const QString &action, const QStringList &paths, const QString &arg) {
+            onArchiveAction(p, action, paths, arg);
+          });
 
   history_[p].cur = p->path(); // starting point of this tab's history
   p->setCompact(compact_);     // a new tab inherits the current display mode
@@ -966,6 +994,42 @@ void MainWindow::trashFolder(const QString &path) {
   });
 }
 
+// Archive commands of the pane context menu. Quick "Compress to ..." commands use the default name and level;
+// an empty arg opens the compress card (name, format, level).
+void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, const QStringList &paths,
+                                 const QString &arg) {
+  if (paths.isEmpty()) {
+    return;
+  }
+  const QString dir = pane->path();
+  if (action == QLatin1String("browse")) {
+    // arg == "here": open in the pane that asked; otherwise in a new tab.
+    const qulonglong tag =
+        arg == QLatin1String("here") ? static_cast<qulonglong>(reinterpret_cast<quintptr>(pane)) : 0;
+    archives_->browse(paths.first(), tag);
+  } else if (action == QLatin1String("extract-folder")) {
+    archives_->extract(paths, dir, true);
+  } else if (action == QLatin1String("extract-here")) {
+    archives_->extract(paths, dir, false);
+  } else if (action == QLatin1String("extract-to")) {
+    archives_->extract(paths, arg, false);
+  } else if (action == QLatin1String("compress")) {
+    if (!arg.isEmpty()) {
+      const mango::archive::Format *f = mango::archive::formatById(arg);
+      if (f != nullptr) {
+        archives_->compress(paths, dir, mango::archive::defaultStem(paths), arg, f->defLevel);
+      }
+      return;
+    }
+    delete findChild<CompressPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
+    auto *panel = new CompressPanel(paths, this);
+    connect(panel, &CompressPanel::requested, this,
+            [this, paths, dir](const QString &stem, const QString &fmt, int level) {
+              archives_->compress(paths, dir, stem, fmt, level);
+            });
+    connect(panel, &CompressPanel::closed, pane, &FileSystemPane::focusView);
+  }
+}
 // Drag and Drop: files were dropped on a pane or on a place in the sidebar. The action (Copy / Move / Link)
 // is chosen by the modifiers. The work is queued, not done on the GUI thread. When a name is taken
 // the new file is saved as name_copy (policy KeepBoth) without asking.
@@ -1183,7 +1247,8 @@ void MainWindow::setupCommands() {
       [this] { goForward(); });
   reg(QStringLiteral("nav.bookmark"), tr("Toggle bookmark for this folder"), keymap::hint(QStringLiteral("bookmark")),
       [this] { toggleBookmark(); });
-  reg(QStringLiteral("nav.filter"), tr("Filter files"), QStringLiteral("/"), [this] { active_->startFilter(); });
+  reg(QStringLiteral("nav.filter"), tr("Search in this folder"), QStringLiteral("/"),
+      [this] { active_->startFilter(); });
   reg(QStringLiteral("tab.new"), tr("New tab"), keymap::hint(QStringLiteral("newTab")), [this] { newTab(); });
   reg(QStringLiteral("tab.close"), tr("Close tab"), keymap::hint(QStringLiteral("closeTab")),
       [this] { closeTab(); });

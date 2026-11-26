@@ -22,6 +22,9 @@ add_executable(ebony
         src/TabbedPane.cpp src/Keymap.cpp src/SyntaxHighlighter.cpp
         src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp
         src/SearchEngine.cpp src/SearchResults.cpp
+        src/FsUtil.cpp src/InfoPanel.cpp src/OpenWith.cpp
+        src/CloseButton.cpp
+        src/Archive.cpp src/CompressPanel.cpp
         src/FileManagerService.cpp)
 
 target_compile_options(ebony PRIVATE

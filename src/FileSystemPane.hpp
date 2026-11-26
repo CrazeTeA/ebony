@@ -79,9 +79,13 @@ signals:
   // Drag and Drop: files were dropped on the pane or on a folder inside it.
   // action is a Qt::DropAction (Copy / Move / Link) chosen by the keyboard modifiers.
   void dropRequested(const QStringList &paths, const QString &destDir, int action);
+  // Archives: action = "browse", "extract-folder", "extract-here", "extract-to" (arg = folder),
+  // "compress" (arg = format id, empty = ask in a card).
+  void archiveAction(const QString &action, const QStringList &paths, const QString &arg);
 
 protected:
   bool eventFilter(QObject *, QEvent *) override;
+  void showEvent(QShowEvent *) override;
 
 private:
   QAbstractItemView *view() const;
@@ -99,6 +103,12 @@ private:
   void sendKey(int key);
   void renameWhenVisible(const QString &path, int attempts);
   void refreshCutMarks();
+  void runBackground();   // git status and folder sizes, only for a visible pane, after the first frame
+  void showProperties(const QStringList &paths = {});
+  void transferTo(bool move); // "Copy to..." / "Move to..."
+  void chooseApplication(const QStringList &paths);
+  void extractTo(const QStringList &archives);
+  void activatePath(const QString &path, bool isDir); // Enter / double click / "Open"
 
   // Rubber-band selection in the list view
   bool handleBandEvent(QEvent *e);
@@ -134,6 +144,10 @@ private:
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
   bool gridMode_ = false;
+  QTimer *bgTimer_ = nullptr;
+  bool gitDirty_ = false;
+  bool sizesDirty_ = false;
+  QString gitPath_; // the folder the running git query is about
 
   BandWidget *band_ = nullptr;
   QTimer *bandTimer_ = nullptr;

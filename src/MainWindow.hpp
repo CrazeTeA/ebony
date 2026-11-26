@@ -9,6 +9,7 @@
 #include <QStringList>
 #include <functional>
 
+class ArchiveManager;
 class Banner;
 class FileSystemPane;
 class CommandPalette;
@@ -94,6 +95,9 @@ private:
   void handleDrop(const QStringList &paths, const QString &destDir, int action); // Drag and Drop
   void runInstant(const QString &busyText, const QString &doneText,
                   std::function<mango::fileops::OpResult()> job);
+  // Archives: action = "browse", "extract-folder", "extract-here", "extract-to" (arg = folder),
+  // "compress" (arg = format id, empty = ask in a card).
+  void onArchiveAction(FileSystemPane *pane, const QString &action, const QStringList &paths, const QString &arg);
 
   Sidebar *sidebar_ = nullptr;
   QSplitter *panes_ = nullptr;
@@ -106,7 +110,8 @@ private:
   Banner *banner_ = nullptr;
   OperationQueue *queue_ = nullptr;
   OperationsPanel *ops_ = nullptr;
-  QPushButton *themeChip_ = nullptr; // theme name in the bottom-right corner
+  ArchiveManager *archives_ = nullptr; // extracting / compressing archives in the background
+  QPushButton *themeChip_ = nullptr;   // theme name in the bottom-right corner
   QTimer *drivesTimer_ = nullptr;
   QFutureWatcher<DriveList> drivesWatcher_;
   QFutureWatcher<mango::fileops::OpResult> opWatcher_; // quick operations (trash)

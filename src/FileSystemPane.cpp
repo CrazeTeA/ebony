@@ -46,6 +46,16 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include "FsUtil.hpp"
+#include "InfoPanel.hpp"
+#include "OpenWith.hpp"
+#include <QFileDialog>
+#include <QIcon>
+#include <QMimeDatabase>
+#include <QSettings>
+#include <QShowEvent>
+#include "Archive.hpp"
+#include "CompressPanel.hpp"
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
@@ -70,7 +80,8 @@ int latinKey(const QKeyEvent *ke) {
   case 43: return Qt::Key_H;
   case 44: return Qt::Key_J;
   case 45: return Qt::Key_K;
-  case 46: return Qt::Key_L;
+    case 46: return Qt::Key_L;
+    case 31: return Qt::Key_I;
   case 61: return Qt::Key_Slash;
   default: return k;
   }
@@ -78,30 +89,21 @@ int latinKey(const QKeyEvent *ke) {
 
 // Recursive size of a directory. Runs in a thread pool.
 // Symlinks are not followed; pseudo file systems are skipped.
-qint64 dirSize(const QString &path, const std::atomic<int> &gen, int myGen) {
+  // Recursive size of a directory. Runs in a thread pool; remote mounts and pseudo file systems are skipped.
+  qint64 dirSize(const QString &path, const QSet<QString> &mounts, const std::atomic<int> &gen, int myGen) {
   static const QStringList skip{QStringLiteral("/proc"), QStringLiteral("/sys"), QStringLiteral("/dev"),
                                 QStringLiteral("/run")};
   for (const QString &s : skip) {
-    const QString prefix = s + QLatin1Char('/');
-    if (path == s || path.startsWith(prefix)) {
+    if (path == s || path.startsWith(s + QLatin1Char('/'))) {
       return kSizeUnknown;
     }
   }
-  qint64 total = 0;
-  int n = 0;
-  QDirIterator it(path, QDir::Files | QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                  QDirIterator::Subdirectories);
-  while (it.hasNext()) {
-    it.next();
-    if ((++n & 255) == 0 && gen.load() != myGen) {
-      return kSizeCancelled; // cancellation is checked every 256 entries
-    }
-    const QFileInfo fi = it.fileInfo();
-    if (!fi.isDir()) {
-      total += fi.size();
-    }
+  if (mounts.contains(path)) {
+    return kSizeUnknown;
   }
-  return total;
+  const mango::fsutil::Totals t =
+      mango::fsutil::folderTotals(path, [&gen, myGen] { return gen.load() != myGen; }, &mounts);
+  return t.cancelled ? kSizeCancelled : t.bytes;
 }
 
 // Runs in a thread pool. Never touches the GUI.
@@ -540,15 +542,19 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   l->addWidget(filter_);
 
   connect(&gitWatcher_, &QFutureWatcher<GitInfo>::finished, this, [this] {
-    const GitInfo gi = gitWatcher_.result();
-    git_ = gi.status;
-    branch_->setText(gi.branch.isEmpty() ? QString() : QStringLiteral(" ") + gi.branch);
-    view()->viewport()->update();
-  });
+  if (gitPath_ != path_) {
+    refreshGit(); // the folder changed while git was running
+    return;
+  }
+  const GitInfo gi = gitWatcher_.result();
+  git_ = gi.status;
+  branch_->setText(gi.branch.isEmpty() ? QString() : QStringLiteral(" ") + gi.branch);
+  view()->viewport()->update();
+});
   connect(model_, &QFileSystemModel::directoryLoaded, this, [this](const QString &d) {
     if (d == path_) {
-      refreshGit();
-      scanDirSizes();
+      sizesDirty_ = true;
+      bgTimer_->start();
       summaryTimer_->start();
       // Final attempt to restore the position: the directory is loaded and sorted.
       QTimer::singleShot(0, this, [this] { tryRestore(true); });
@@ -559,8 +565,11 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
 
   // Items cut with Ctrl+X are drawn dimmed until they are pasted or the clipboard changes.
   connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &FileSystemPane::refreshCutMarks);
+  bgTimer_ = new QTimer(this);
+  bgTimer_->setSingleShot(true);
+  bgTimer_->setInterval(150);
+  connect(bgTimer_, &QTimer::timeout, this, &FileSystemPane::runBackground);
   refreshCutMarks();
-  setPath(QDir::homePath());
 }
 
 FileSystemPane::~FileSystemPane() {
@@ -645,11 +654,19 @@ void FileSystemPane::setPath(const QString &dir) {
   grid_->setRootIndex(root);
   crumbs_->setPath(path_);
   git_.clear();
-  refreshGit();
+  gitDirty_ = true;
+  bgTimer_->start();
   summaryTimer_->start();
   emit pathChanged(path_);
   // directoryLoaded may not arrive for directories that are already loaded: try right away.
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
+}
+
+void FileSystemPane::extractTo(const QStringList &archives) {
+  const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract to…"), path_, QFileDialog::ShowDirsOnly);
+  if (!dest.isEmpty()) {
+    emit archiveAction(QStringLiteral("extract-to"), archives, QDir::cleanPath(dest));
+  }
 }
 
 void FileSystemPane::revealPath(const QString &path) {
@@ -677,11 +694,14 @@ void FileSystemPane::tryRestore(bool final) {
 
 void FileSystemPane::refreshGit() {
   if (gitWatcher_.isRunning()) {
-    return; // coalesce: do not pile up jobs
+    return; // coalesce: the finished handler starts a new query if the folder changed
   }
+  gitPath_ = path_;
   gitWatcher_.setFuture(QtConcurrent::run(queryGit, path_));
 }
 
+// Background computation of folder sizes for the current directory (one thread, cancellable).
+// Results are cached in dirSizes_; until a value is known the delegate draws "…".
 // Background computation of folder sizes for the current directory (one thread, cancellable).
 // Results are cached in dirSizes_; until a value is known the delegate draws "…".
 void FileSystemPane::scanDirSizes() {
@@ -700,11 +720,12 @@ void FileSystemPane::scanDirSizes() {
   }
   // QThreadPool::start: no result is needed, hence no QFuture (QtConcurrent::run is nodiscard).
   sizePool_.start([this, dirs, gen] {
+    const QSet<QString> mounts = mango::fsutil::remoteMounts(); // network and FUSE mounts are not crawled
     for (const QString &d : dirs) {
       if (scanGen_.load() != gen) {
         return;
       }
-      const qint64 sz = dirSize(d, scanGen_, gen);
+      const qint64 sz = dirSize(d, mounts, scanGen_, gen);
       if (sz == kSizeCancelled) {
         return;
       }
@@ -748,7 +769,15 @@ void FileSystemPane::updateSummary() {
   emit summaryChanged(summary_);
 }
 
-void FileSystemPane::goUp() { setPath(QFileInfo(path_).dir().absolutePath()); }
+void FileSystemPane::goUp() {
+  // The root of an opened archive: "up" returns to the folder that contains the archive.
+  const QString src = mango::archive::sourceOf(path_);
+  if (!src.isEmpty()) {
+    revealPath(src);
+    return;
+  }
+  setPath(QFileInfo(path_).dir().absolutePath());
+}
 
 QString FileSystemPane::currentFile() const { return pathAt(view()->currentIndex()); }
 
@@ -828,16 +857,80 @@ void FileSystemPane::selectAllItems() {
   view()->setFocus();
 }
 
-void FileSystemPane::openIndex(const QModelIndex &i) {
-  const QString p = pathAt(i);
-  if (p.isEmpty()) {
+void FileSystemPane::showProperties(const QStringList &paths) {
+  QStringList list = paths.isEmpty() ? selectedPaths() : paths;
+  if (list.isEmpty()) {
+    list << path_;
+  }
+  QWidget *host = window();
+  delete host->findChild<InfoPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
+  auto *panel = new InfoPanel(list, host); // owned by the window, deletes itself when closed
+  connect(panel, &InfoPanel::closed, this, &FileSystemPane::focusView);
+}
+
+// "Copy to..." / "Move to...": choose a folder, the operation goes through the same queue as Drag and Drop
+// (conflicts, progress, cancel).
+void FileSystemPane::transferTo(bool move) {
+  const QStringList sel = selectedPaths();
+  if (sel.isEmpty()) {
     return;
   }
-  if (isDirAt(i)) {
-    setPath(p);
-  } else {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(p));
+  const QString dest = QFileDialog::getExistingDirectory(this, move ? tr("Move to…") : tr("Copy to…"), path_,
+                                                         QFileDialog::ShowDirsOnly);
+  if (dest.isEmpty()) {
+    return;
   }
+  const QString d = QDir::cleanPath(dest);
+  QStringList ok;
+  for (const QString &raw : sel) {
+    const QString p = QDir::cleanPath(raw);
+    const QFileInfo fi(p);
+    if (move && fi.absolutePath() == d) {
+      continue; // already there
+    }
+    if (fi.isDir() && (d == p || d.startsWith(p + QLatin1Char('/')))) {
+      continue; // a folder into itself
+    }
+    ok << p;
+  }
+  if (ok.isEmpty()) {
+    emit message(tr("Nothing to do"));
+    return;
+  }
+  emit dropRequested(ok, d, static_cast<int>(move ? Qt::MoveAction : Qt::CopyAction));
+}
+
+void FileSystemPane::chooseApplication(const QStringList &paths) {
+  if (paths.isEmpty()) {
+    return;
+  }
+  const QString exe = QFileDialog::getOpenFileName(this, tr("Choose application"), QStringLiteral("/usr/bin"));
+  if (exe.isEmpty()) {
+    return;
+  }
+  if (!QProcess::startDetached(exe, paths, QFileInfo(paths.first()).absolutePath())) {
+    emit message(tr("Could not start %1").arg(exe));
+  }
+}
+
+void FileSystemPane::openIndex(const QModelIndex &i) {
+  const QString p = pathAt(i);
+  if (!p.isEmpty()) {
+    activatePath(p, isDirAt(i));
+  }
+}
+
+// A folder is entered. An archive is opened like a folder (a temporary extracted copy); "Open with" and the
+// "Archive" menu still open it in another program. Anything else goes to the default application.
+void FileSystemPane::activatePath(const QString &path, bool isDir) {
+  if (isDir) {
+    setPath(path);
+  } else if (mango::archive::isArchive(path) &&
+             QSettings().value(QStringLiteral("archives/openInside"), true).toBool()) {
+    emit archiveAction(QStringLiteral("browse"), QStringList{path}, QStringLiteral("here"));
+             } else {
+               QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+             }
 }
 
 void FileSystemPane::setCompact(bool on) {
@@ -861,6 +954,31 @@ void FileSystemPane::setActive(bool on) {
   style()->unpolish(this); // re-read the QSS for the dynamic property
   style()->polish(this);
   update();
+}
+
+void FileSystemPane::showEvent(QShowEvent *e) {
+  QFrame::showEvent(e);
+  if (path_.isEmpty()) {
+    setPath(QDir::homePath()); // the first time the pane is shown
+    return;
+  }
+  bgTimer_->start();
+}
+
+// A hidden pane (the right area before the dual mode, background tabs) does no background work;
+// showEvent() starts it when the pane appears. Everything runs after the first frame.
+void FileSystemPane::runBackground() {
+  if (!isVisible()) {
+    return;
+  }
+  if (gitDirty_) {
+    gitDirty_ = false;
+    refreshGit();
+  }
+  if (sizesDirty_) {
+    sizesDirty_ = false;
+    scanDirSizes();
+  }
 }
 
 void FileSystemPane::focusView() { view()->setFocus(); }
@@ -1117,6 +1235,10 @@ void FileSystemPane::openResult(const QModelIndex &idx, bool reveal) {
 // so the actions work on the current selection, just like the keyboard shortcuts.
 // Folder commands are always reachable: on empty space they are in the root of the menu, on an item they are
 // in the "This folder" submenu (a long list may leave no empty space to click on).
+// Context menu. A right click has already selected the item under the cursor (QAbstractItemView does that),
+// so the actions work on the current selection, just like the keyboard shortcuts.
+// Folder commands are always reachable: on empty space they are in the root of the menu, on an item they are
+// in the "This folder" submenu (a long list may leave no empty space to click on).
 void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &globalPos) {
   using namespace mango::theme;
   QAbstractItemView *v = view();
@@ -1165,22 +1287,70 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     const QStringList sel = selectedPaths();
     const bool multi = sel.size() > 1;
 
-    add(menu, tr("Open"), tr("Enter"), true, [this, target, isDir] {
-      if (isDir) {
-        setPath(target);
-      } else {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(target));
+    add(menu, tr("Open"), tr("Enter"), true, [this, target, isDir] { activatePath(target, isDir); });
+
+    // Open with: the applications registered for the type of the clicked item (the default one first).
+    QMenu *ow = menu.addMenu(tr("Open with"));
+    styleMenu(*ow);
+    const QString mime = isDir ? QStringLiteral("inode/directory") : QMimeDatabase().mimeTypeForFile(target).name();
+    const QList<mango::apps::App> apps = mango::apps::appsForMime(mime);
+    int shown = 0;
+    for (const mango::apps::App &app : apps) {
+      if (++shown > 12) {
+        break;
       }
-    });
+      const QIcon icon = app.icon.startsWith(QLatin1Char('/')) ? QIcon(app.icon) : QIcon::fromTheme(app.icon);
+      QAction *a = ow->addAction(icon, app.name);
+      connect(a, &QAction::triggered, this, [app, sel] { mango::apps::launch(app, sel); });
+    }
+    if (!apps.isEmpty()) {
+      ow->addSeparator();
+    }
+    add(*ow, tr("Other application…"), QString(), true, [this, sel] { chooseApplication(sel); });
+
     if (isDir && !multi) {
       add(menu, tr("Open in new tab"), QString(), true, [this, target] { emit openInNewTabRequested(target); });
       add(menu, tr("Open in other pane"), QString(), true, [this, target] { emit openInOtherPaneRequested(target); });
+      add(menu, tr("Open in new window"), QString(), true, [target] {
+        QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--new-instance"), target});
+      });
       add(menu, tr("Open in terminal"), QString(), true, [this, target] { emit openTerminalRequested(target); });
     }
     menu.addSeparator();
     add(menu, tr("Cut"), QStringLiteral("Ctrl+X"), true, [this] { emit cutRequested(); });
     add(menu, tr("Copy"), QStringLiteral("Ctrl+C"), true, [this] { emit copyRequested(); });
     add(menu, tr("Paste"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
+    add(menu, tr("Copy to…"), QString(), true, [this] { transferTo(false); });
+    add(menu, tr("Move to…"), QString(), true, [this] { transferTo(true); });
+        // Archives: extract / browse when everything selected is an archive, compress always.
+    QMenu *am = menu.addMenu(tr("Archive"));
+    styleMenu(*am);
+    bool allArchives = true;
+    for (const QString &p : sel) {
+      allArchives = allArchives && mango::archive::isArchive(p);
+    }
+    if (allArchives) {
+      const QString stem = mango::archive::baseName(QFileInfo(target).fileName());
+      int archivers = 0;
+      for (const mango::apps::App &app : apps) { // e.g. PeaZip, Ark, File Roller
+        if (app.archiver && ++archivers <= 3) {
+          add(*am, tr("Open in %1").arg(app.name), QString(), true, [app, sel] { mango::apps::launch(app, sel); });
+        }
+      }
+      add(*am, multi ? tr("Extract each to its own folder") : tr("Extract to \"%1/\"").arg(stem), QString(), true,
+          [this, sel] { emit archiveAction(QStringLiteral("extract-folder"), sel, QString()); });
+      add(*am, tr("Extract here"), QString(), true,
+          [this, sel] { emit archiveAction(QStringLiteral("extract-here"), sel, QString()); });
+      add(*am, tr("Extract to…"), QString(), true, [this, sel] { extractTo(sel); });
+      am->addSeparator();
+    }
+    for (const QString &fmt : {QStringLiteral("zip"), QStringLiteral("7z"), QStringLiteral("tar.xz")}) {
+      const mango::archive::Format *f = mango::archive::formatById(fmt);
+      add(*am, tr("Compress to %1").arg(f != nullptr ? f->label : fmt), QString(), f != nullptr,
+          [this, sel, fmt] { emit archiveAction(QStringLiteral("compress"), sel, fmt); });
+    }
+    add(*am, tr("Compress…"), QString(), true,
+        [this, sel] { emit archiveAction(QStringLiteral("compress"), sel, QString()); });
     menu.addSeparator();
     add(menu, tr("Rename"), QStringLiteral("F2"), !multi, [this] { renameCurrent(); });
     add(menu, tr("Copy path"), QString(), true, [copyPaths, sel] { copyPaths(sel); });
@@ -1188,6 +1358,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Move to trash"), QStringLiteral("Del"), true, [this] { emit deleteRequested(false); });
     add(menu, tr("Delete permanently"), QStringLiteral("Shift+Del"), true, [this] { emit deleteRequested(true); });
     menu.addSeparator();
+    QStringLiteral("Ctrl+I");
 
     // Commands of the current folder (for when the list leaves nowhere to click outside the items).
     QMenu *sub = menu.addMenu(tr("This folder"));
@@ -1202,6 +1373,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(*sub, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
         [this] { emit bookmarkRequested(); });
     add(*sub, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
+    add(*sub, tr("Folder properties"), QString(), true, [this, p = path_] { showProperties(QStringList{p}); });
   } else {
     add(menu, tr("New folder"), QStringLiteral("Ctrl+Shift+N"), true, [this] { newFolder(); });
     add(menu, tr("New file"), QStringLiteral("Ctrl+N"), true, [this] { newFile(); });
@@ -1213,12 +1385,16 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Search in this folder"), QStringLiteral("/"), true, [this] { startSearch(); });
     menu.addSeparator();
     add(menu, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
+    add(menu, tr("Open in new window"), QString(), true, [p = path_] {
+      QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--new-instance"), p});
+    });
     menu.addSeparator();
     add(menu, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
         [this] { emit bookmarkRequested(); });
     add(menu, tr("Open in new tab"), keymap::hint(QStringLiteral("newTab")), true,
         [this] { emit openInNewTabRequested(path_); });
     add(menu, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
+    add(menu, tr("Properties"), QString(), true, [this, p = path_] { showProperties(QStringList{p}); });
   }
   menu.exec(globalPos);
 }
@@ -1322,7 +1498,10 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     case Qt::Key_F:
       startSearch();
       return true;
-    default:
+      case Qt::Key_I:
+        showProperties();
+        return true;
+      default:
       return false;
     }
   }
