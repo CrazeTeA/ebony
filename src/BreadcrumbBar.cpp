@@ -50,29 +50,35 @@ QString resolveCase(const QString &path) {
 BreadcrumbBar::BreadcrumbBar(QWidget *p) : QWidget(p) {
   setMouseTracking(true);
   setFixedHeight(mango::theme::metrics::rowHeight + 4);
+  fsModel_ = nullptr; // the completer and its model of "/" are created on the first edit: every tab has a bar
+  completer_ = nullptr;
 
-  // Автодополнение путей: отдельная модель только с папками.
+  edit_ = new QLineEdit(this);
+  edit_->hide();
+  edit_->installEventFilter(this);
+  connect(edit_, &QLineEdit::returnPressed, this, &BreadcrumbBar::commitEdit);
+  connect(edit_, &QLineEdit::textChanged, this, [this] { markInvalid(false); });
+}
+
+void BreadcrumbBar::ensureCompleter() {
+  if (completer_ != nullptr) {
+    return;
+  }
   fsModel_ = new QFileSystemModel(this);
   fsModel_->setFilter(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
   fsModel_->setRootPath(QStringLiteral("/"));
   completer_ = new QCompleter(fsModel_, this);
   completer_->setCompletionMode(QCompleter::PopupCompletion);
-  completer_->setCaseSensitivity(Qt::CaseInsensitive); // "/steam" предложит "/Steam"
+  completer_->setCaseSensitivity(Qt::CaseInsensitive); // "/steam" suggests "/Steam"
   completer_->popup()->setStyleSheet(
       QStringLiteral("QListView{background:%1;color:%2;border:1px solid %3;}"
                      "QListView::item:selected{background:%4;color:%2;}")
           .arg(mango::theme::elevated.name(), mango::theme::text.name(), mango::theme::border.name(),
                mango::theme::surface.name()));
-  // Фильтр ставим ПОСЛЕ создания popup: последний установленный фильтр срабатывает
-  // первым, поэтому Tab/Enter перехватываются раньше, чем встроенный обработчик QCompleter.
+  // The filter is installed AFTER the popup exists: the last installed filter runs first,
+  // so Tab/Enter are intercepted before the built-in QCompleter handler.
   completer_->popup()->installEventFilter(this);
-
-  edit_ = new QLineEdit(this);
   edit_->setCompleter(completer_);
-  edit_->hide();
-  edit_->installEventFilter(this);
-  connect(edit_, &QLineEdit::returnPressed, this, &BreadcrumbBar::commitEdit);
-  connect(edit_, &QLineEdit::textChanged, this, [this] { markInvalid(false); });
 }
 
 QSize BreadcrumbBar::sizeHint() const { return {200, height()}; }
@@ -96,6 +102,7 @@ void BreadcrumbBar::setPath(const QString &abs) {
 }
 
 void BreadcrumbBar::startEdit() {
+  ensureCompleter();
   edit_->setGeometry(rect().adjusted(2, 2, -2, -2));
   // The trailing slash lets the user keep typing deeper right away (and feeds the completer).
   edit_->setText(current_ == QLatin1String("/") ? current_ : current_ + QLatin1Char('/'));
@@ -175,7 +182,7 @@ void BreadcrumbBar::cycleCompletion(int step) {
 }
 
 bool BreadcrumbBar::eventFilter(QObject *o, QEvent *e) {
-  const bool onPopup = o == completer_->popup();
+  const bool onPopup = completer_ != nullptr && o == completer_->popup();
   if (o == edit_ || onPopup) {
     // Глобальный шорткат Tab (переключение панелей) иначе перехватит клавишу раньше нас:
     // сообщаем Qt, что Tab/Shift+Tab обрабатывает это поле.

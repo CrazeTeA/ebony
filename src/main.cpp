@@ -1,17 +1,22 @@
+#include "FileManagerService.hpp"
 #include "MainWindow.hpp"
 #include "Theme.hpp"
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDebug>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QStandardPaths>
 #include <QStyleFactory>
+#include <QTimer>
 #include <QUrl>
 #include <memory>
-#include "FileManagerService.hpp"
+#include <unistd.h>
 
 namespace {
 // A command line argument (path, relative path, ~, file:// URL) -> absolute local path; "" if unsupported.
@@ -35,10 +40,41 @@ QString socketPath() {
   }
   return dir + QStringLiteral("/ebony.sock");
 }
+
+// Milliseconds since the process was started (dynamic linking and static init of libraries included).
+qint64 processAgeMs() {
+  QFile stat(QStringLiteral("/proc/self/stat"));
+  QFile up(QStringLiteral("/proc/uptime"));
+  if (!stat.open(QIODevice::ReadOnly) || !up.open(QIODevice::ReadOnly)) {
+    return -1;
+  }
+  const QByteArray s = stat.readAll();
+  const QList<QByteArray> f = s.mid(s.lastIndexOf(')') + 2).split(' ');
+  if (f.size() < 20) {
+    return -1;
+  }
+  const double start = f[19].toDouble() / static_cast<double>(sysconf(_SC_CLK_TCK));
+  const double now = up.readAll().split(' ').value(0).toDouble();
+  return static_cast<qint64>((now - start) * 1000.0);
+}
 } // namespace
 
 int main(int argc, char *argv[]) {
+  const qint64 age0 = processAgeMs(); // before Qt starts: what the loader and the libraries cost
   QApplication app(argc, argv);
+
+  const bool trace = qEnvironmentVariableIsSet("EBONY_TRACE_STARTUP");
+  QElapsedTimer clock;
+  clock.start();
+  const auto mark = [&](const char *what) {
+    if (trace) {
+      qInfo("startup: %6lld ms  %s", static_cast<long long>(clock.elapsed()), what);
+    }
+  };
+  if (trace) {
+    qInfo("startup: process age when main() began: %lld ms", static_cast<long long>(age0));
+  }
+
   app.setOrganizationName(QStringLiteral("ebony")); // QSettings -> ~/.config/ebony/ebony.conf
   app.setApplicationName(QStringLiteral("ebony"));
   app.setApplicationDisplayName(QStringLiteral("Ebony")); // window title
@@ -49,13 +85,15 @@ int main(int argc, char *argv[]) {
   parser.setApplicationDescription(QStringLiteral("Ebony: keyboard-first file manager"));
   parser.addHelpOption();
   parser.addVersionOption(); // ebony --version
-  parser.addPositionalArgument(QStringLiteral("path"),
-                               QStringLiteral("Folder to open (or a file to show in its folder). Several paths open in tabs."),
-                               QStringLiteral("[path...]"));
+  parser.addPositionalArgument(
+      QStringLiteral("path"),
+      QStringLiteral("Folder to open (or a file to show in its folder). Several paths open in tabs."),
+      QStringLiteral("[path...]"));
   const QCommandLineOption newInstance({QStringLiteral("n"), QStringLiteral("new-instance")},
                                        QStringLiteral("Do not reuse a running Ebony; open a separate window."));
   parser.addOption(newInstance);
   parser.process(app);
+  mark("args parsed");
 
   QStringList paths;
   for (const QString &arg : parser.positionalArguments()) {
@@ -84,17 +122,22 @@ int main(int argc, char *argv[]) {
       return 0;
     }
   }
+  mark("no running instance");
 
   app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
 
   // Themes: load ~/.config/ebony/themes, apply the saved one, application palette.
   mango::theme::ThemeManager::instance().init();
+  mark("theme");
 
   MainWindow w;
+  mark("MainWindow built");
   w.show();
+  mark("shown");
   if (!paths.isEmpty()) {
     w.openPaths(paths, true); // the first path replaces the start folder
   }
+  QTimer::singleShot(0, &w, [mark] { mark("event loop running"); });
 
   QLocalServer server;
   if (reuse) {
@@ -115,7 +158,8 @@ int main(int argc, char *argv[]) {
     }
   }
   if (reuse) {
-    (new FileManagerService(&w))->start(); // owned by the window
+    // After the first frame: registration on the bus is a synchronous round trip.
+    QTimer::singleShot(0, &w, [&w] { (new FileManagerService(&w))->start(); }); // owned by the window
   }
 
   return app.exec();

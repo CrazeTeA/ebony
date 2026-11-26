@@ -31,6 +31,7 @@ private:
     QString label, path;
     QRect rect;
   };
+  void ensureCompleter();
   void relayout();
   int hitTest(const QPoint &) const;
   void commitEdit();
