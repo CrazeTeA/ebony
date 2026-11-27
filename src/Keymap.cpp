@@ -17,8 +17,8 @@ const QList<Entry> &defaults() {
       {QStringLiteral("bookmark"), QStringLiteral("Ctrl+D")},
       {QStringLiteral("toggleTheme"), QStringLiteral("Ctrl+Shift+L")},
       {QStringLiteral("up"), QStringLiteral("Ctrl+Up")},
-      {QStringLiteral("back"), QStringLiteral("Ctrl+[")},
-      {QStringLiteral("forward"), QStringLiteral("Ctrl+]")},
+      {QStringLiteral("back"), QStringLiteral("Shift+Left")},
+      {QStringLiteral("forward"), QStringLiteral("Shift+Right")},
       {QStringLiteral("panes"), QStringLiteral("Tab")},
       {QStringLiteral("newTab"), QStringLiteral("Ctrl+T")},
       {QStringLiteral("closeTab"), QStringLiteral("Ctrl+W")},
@@ -40,9 +40,27 @@ const QList<Entry> &defaults() {
   return d;
 }
 
+// Прежние значения по умолчанию, которые заменены: конфиг, где ещё лежит старое значение
+// (его когда-то дописали автоматически), получает новое. Свои привязки пользователя не трогаем.
+struct Moved {
+  QString action, oldValue, newValue;
+};
+const QList<Moved> &moved() {
+  static const QList<Moved> m = {
+      {QStringLiteral("back"), QStringLiteral("Ctrl+["), QStringLiteral("Shift+Left")},
+      {QStringLiteral("forward"), QStringLiteral("Ctrl+]"), QStringLiteral("Shift+Right")},
+  };
+  return m;
+}
+
 QHash<QString, QString> load() {
   QSettings s;
   s.beginGroup(QStringLiteral("keys"));
+  for (const Moved &m : moved()) {
+    if (s.value(m.action).toString() == m.oldValue) {
+      s.setValue(m.action, m.newValue);
+    }
+  }
   QHash<QString, QString> map;
   for (const Entry &e : defaults()) {
     if (!s.contains(e.first)) {

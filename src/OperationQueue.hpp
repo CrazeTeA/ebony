@@ -8,6 +8,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <stop_token>
@@ -18,7 +19,8 @@
 class OperationQueue : public QObject {
   Q_OBJECT
 public:
-  enum class Kind { Copy, Move, Delete, Symlink };
+  // Archive — внешняя программа (архиватор), см. Command.
+  enum class Kind { Copy, Move, Delete, Symlink, Archive };
   enum class State { Queued, Scanning, Running, Paused, Done, Failed, Cancelled };
   // Что делать, если в папке назначения уже есть файл с таким именем.
   // KeepBoth — молча взять свободное имя (name_copy.ext), как при перетаскивании.
@@ -38,6 +40,26 @@ public:
     QDateTime dstTime;
   };
 
+  // Внешняя программа, которую запускает рабочий поток (архиваторы). Прогресс считается по байтам,
+  // прочитанным процессом: measure — пути, чей суммарный размер ожидается на входе программы.
+  struct Command {
+    QString program;
+    QStringList args;
+    QString workDir;
+    QString stdoutFile; // вывод программы пишется в этот файл (одиночные .gz/.xz/...)
+    QStringList measure;
+    QString makeDir;    // создать перед запуском
+    QString partial;    // временный файл: при успехе переименовывается в renameTo, иначе удаляется
+    QString renameTo;
+    QString freshDir;   // папка, созданная этой задачей: при ошибке или отмене удаляется
+    QString failName;
+    QString title, okText, failText;
+    int maxOkCode = 0;  // 7z и unrar возвращают 1 при предупреждениях
+    bool silent = false; // без сообщения об успехе
+    bool percent = false; // программа печатает "NN%" (7z -bsp1): прогресс берётся из её вывода
+    std::function<void(bool)> finish; // в GUI-потоке после завершения; true = успех
+  };
+
   struct JobInfo {
     int id = 0;
     Kind kind = Kind::Copy;
@@ -46,7 +68,7 @@ public:
     QString title;   // "Copying: report.pdf → Documents"
     QString dstName; // имя папки назначения (для сообщения об успехе)
     QString current; // имя обрабатываемого файла
-    qint64 done = 0; // байты (Copy/Move) или элементы (Delete/Symlink)
+    qint64 done = 0; // байты (Copy/Move/Archive) или элементы (Delete/Symlink)
     qint64 total = 0;
     double speed = 0.0; // байт/с, сглаженная
     qint64 etaSec = -1; // -1 = неизвестно
@@ -56,9 +78,11 @@ public:
     int renamed = 0;   // файлы, сохранённые под другим именем (name_copy)
     int replaced = 0;
     int skipped = 0;
+    QString okText, failText; // для Archive
+    bool silent = false;
     Conflict conflict; // не пусто, пока задача ждёт ответа
 
-    bool isBytes() const { return kind == Kind::Copy || kind == Kind::Move; }
+    bool isBytes() const { return kind == Kind::Copy || kind == Kind::Move || kind == Kind::Archive; }
     bool finished() const {
       return state == State::Done || state == State::Failed || state == State::Cancelled;
     }
@@ -86,6 +110,8 @@ public:
   // sources — абсолютные пути; dstDir нужен для Copy/Move/Symlink (для Delete пустой).
   int enqueue(Kind kind, const QStringList &sources, const QString &dstDir,
               ConflictPolicy policy = ConflictPolicy::Ask);
+  // Запуск внешней программы (Kind::Archive).
+  int enqueueCommand(const Command &cmd);
   void pause(int id);
   void resume(int id);
   void cancel(int id);

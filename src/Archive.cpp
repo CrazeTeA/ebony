@@ -4,7 +4,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QProcess>
 #include <QStandardPaths>
 #include <algorithm>
 
@@ -45,17 +44,6 @@ QString uniqueName(const QString &dir, const QString &stem, const QString &ext) 
 
 QString cacheRoot() {
   return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/ebony/archives");
-}
-
-// The most useful line of the tool output: the first one that mentions an error, else the last non-empty one.
-QString errorLine(const QString &output) {
-  const QStringList lines = output.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-  for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
-    if (it->contains(QLatin1String("rror"), Qt::CaseInsensitive)) {
-      return it->trimmed();
-    }
-  }
-  return lines.isEmpty() ? QString() : lines.last().trimmed();
 }
 
 enum class Kind { Rar, SevenZ, Bare, Tar };
@@ -152,117 +140,61 @@ QString sourceOf(const QString &dir) {
 
 using namespace mango::archive;
 
-ArchiveManager::ArchiveManager(QObject *parent) : QObject(parent) {}
+ArchiveManager::ArchiveManager(OperationQueue *queue, QObject *parent) : QObject(parent), queue_(queue) {}
 
-void ArchiveManager::enqueue(Job job) {
-  queue_.enqueue(std::move(job));
-  startNext();
-}
-
-void ArchiveManager::finishJob(const Job &job, bool ok, const QString &err) {
-  if (job.finish) {
-    job.finish(ok);
-  }
-  if (!ok || !job.silent) {
-    emit done(ok ? job.okText : job.failText + (err.isEmpty() ? QString() : QStringLiteral(": ") + err), ok);
-  }
-  running_ = false;
-  startNext();
-}
-
-void ArchiveManager::startNext() {
-  if (running_ || queue_.isEmpty()) {
-    return;
-  }
-  running_ = true;
-  const Job job = queue_.dequeue();
-  emit busy(job.title);
-  if (QStandardPaths::findExecutable(job.program).isEmpty()) {
-    finishJob(job, false, tr("%1 is not installed").arg(job.program));
-    return;
-  }
-  if (job.prepare && !job.prepare()) {
-    finishJob(job, false, tr("cannot create the folder"));
-    return;
-  }
-  auto *p = new QProcess(this);
-  p->setProgram(job.program);
-  p->setArguments(job.args);
-  if (!job.workDir.isEmpty()) {
-    p->setWorkingDirectory(job.workDir);
-  }
-  p->setStandardInputFile(QProcess::nullDevice()); // a password prompt must fail, not hang
-  if (job.stdoutFile.isEmpty()) {
-    p->setProcessChannelMode(QProcess::MergedChannels);
-  } else {
-    p->setStandardOutputFile(job.stdoutFile);
-  }
-  connect(p, &QProcess::errorOccurred, this, [this, p, job](QProcess::ProcessError e) {
-    if (e == QProcess::FailedToStart) {
-      const QString msg = p->errorString();
-      p->deleteLater();
-      finishJob(job, false, msg);
-    }
-  });
-  connect(p, &QProcess::finished, this, [this, p, job](int code, QProcess::ExitStatus st) {
-    const bool ok = st == QProcess::NormalExit && code <= job.maxOkCode;
-    const QString err = ok ? QString() : errorLine(QString::fromUtf8(p->readAll()));
-    p->deleteLater();
-    finishJob(job, ok, err);
-  });
-  p->start();
-}
-
-ArchiveManager::Job ArchiveManager::extractJob(const QString &archive, const QString &target) const {
+OperationQueue::Command ArchiveManager::extractCommand(const QString &archive, const QString &target,
+                                                       bool fresh) const {
   const QString name = QFileInfo(archive).fileName();
-  Job j;
-  j.title = tr("Extracting %1…").arg(name);
-  j.okText = tr("Extracted %1").arg(name);
-  j.failText = tr("Could not extract %1").arg(name);
-  j.prepare = [target] { return QDir().mkpath(target); };
+  OperationQueue::Command c;
+  c.title = tr("Extracting %1").arg(name);
+  c.okText = tr("Extracted %1").arg(name);
+  c.failText = tr("Could not extract %1").arg(name);
+  c.failName = name;
+  c.measure = QStringList{archive}; // the progress: how much of the archive has been read
+  c.makeDir = target;
+  if (fresh) {
+    c.freshDir = target; // a folder made for this job goes away if the job fails or is cancelled
+  }
   switch (kindOf(name)) {
   case Kind::Rar:
-    j.program = QStringLiteral("unrar");
-    j.args = QStringList{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o-"), QStringLiteral("-idq"),
+    c.program = QStringLiteral("unrar");
+    c.args = QStringList{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-o-"), QStringLiteral("-idq"),
                          archive, target + QLatin1Char('/')};
-    j.maxOkCode = 1;
+    c.maxOkCode = 1;
     break;
   case Kind::SevenZ:
-    j.program = sevenZip();
-    j.args = QStringList{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-bd"), QStringLiteral("-aos"),
-                         QStringLiteral("-o") + target, archive};
-    j.maxOkCode = 1;
+    c.program = sevenZip();
+      c.args = QStringList{QStringLiteral("x"), QStringLiteral("-y"), QStringLiteral("-bso0"),
+                       QStringLiteral("-bsp1"), QStringLiteral("-aos"), QStringLiteral("-o") + target, archive};
+      c.maxOkCode = 1;
+      c.percent = true;
     break;
   case Kind::Bare: {
     const QString e = matchExt(name);
     const QString out = uniqueName(target, name.left(name.size() - e.size()), QString());
-    j.program = e == QLatin1String(".gz")    ? QStringLiteral("gzip")
+    c.program = e == QLatin1String(".gz")    ? QStringLiteral("gzip")
                 : e == QLatin1String(".xz")  ? QStringLiteral("xz")
                 : e == QLatin1String(".bz2") ? QStringLiteral("bzip2")
                                              : QStringLiteral("zstd");
-    j.args = QStringList{QStringLiteral("-dc"), archive};
-    j.stdoutFile = out;
-    j.finish = [out](bool ok) {
-      if (!ok) {
-        QFile::remove(out);
-      }
-    };
+    c.args = QStringList{QStringLiteral("-dc"), archive};
+    c.stdoutFile = out;
+    c.partial = out; // removed if the job fails or is cancelled
     break;
   }
   case Kind::Tar:
-    j.program = QStringLiteral("bsdtar");
-    j.args = QStringList{QStringLiteral("-xf"), archive, QStringLiteral("-C"), target,
+    c.program = QStringLiteral("bsdtar");
+    c.args = QStringList{QStringLiteral("-xf"), archive, QStringLiteral("-C"), target,
                          QStringLiteral("-k")}; // -k: keep existing files
     break;
   }
-  return j;
+  return c;
 }
 
 void ArchiveManager::extract(const QStringList &archives, const QString &destDir, bool intoNewFolder) {
   for (const QString &a : archives) {
     const QString target =
         intoNewFolder ? uniqueName(destDir, baseName(QFileInfo(a).fileName()), QString()) : destDir;
-    enqueue(extractJob(a, target));
+    queue_->enqueueCommand(extractCommand(a, target, intoNewFolder));
   }
 }
 
@@ -291,29 +223,25 @@ void ArchiveManager::browse(const QString &archive, qulonglong tag) {
     emit browseReady(dir, tag);
     return;
   }
-  Job j = extractJob(archive, dir);
-  j.silent = true;
-  const auto inner = j.finish;
-  j.finish = [this, inner, marker, root, archive, dir, tag](bool ok) {
-    if (inner) {
-      inner(ok);
+  OperationQueue::Command c = extractCommand(archive, dir, true);
+  c.silent = true; // the result is the opened folder, not a message
+  c.finish = [this, marker, root, archive, dir, tag](bool ok) {
+    if (!ok) {
+      QDir(root).removeRecursively();
+      return;
     }
-    if (ok) {
-      QFile src(root + QStringLiteral("/.source")); // goUp() at the root of the archive returns to its folder
-      if (src.open(QIODevice::WriteOnly)) {
-        src.write(archive.toUtf8());
-        src.close();
-      }
-      QFile f(marker);
-      if (f.open(QIODevice::WriteOnly)) {
-        f.close();
-      }
-      emit browseReady(dir, tag);
-    } else {
-      QDir(dir).removeRecursively();
+    QFile src(root + QStringLiteral("/.source")); // goUp() at the root of the archive returns to its folder
+    if (src.open(QIODevice::WriteOnly)) {
+      src.write(archive.toUtf8());
+      src.close();
     }
+    QFile f(marker);
+    if (f.open(QIODevice::WriteOnly)) {
+      f.close();
+    }
+    emit browseReady(dir, tag);
   };
-  enqueue(std::move(j));
+  queue_->enqueueCommand(c);
 }
 
 void ArchiveManager::compress(const QStringList &paths, const QString &outDir, const QString &stem,
@@ -336,21 +264,26 @@ void ArchiveManager::compress(const QStringList &paths, const QString &outDir, c
       outDir + QStringLiteral("/.") + fn.left(fn.size() - f->ext.size()) + QStringLiteral(".part") + f->ext;
   const QString n = QString::number(level);
 
-  Job j;
-  j.title = tr("Compressing to %1…").arg(fn);
-  j.okText = tr("Created %1").arg(fn);
-  j.failText = tr("Could not create %1").arg(fn);
-  j.workDir = QFileInfo(paths.first()).absolutePath();
+  OperationQueue::Command c;
+  c.title = tr("Compressing to %1").arg(fn);
+  c.okText = tr("Created %1").arg(fn);
+  c.failText = tr("Could not create %1").arg(fn);
+  c.failName = fn;
+  c.workDir = QFileInfo(paths.first()).absolutePath();
+  c.measure = paths; // the progress: how much of the source has been read
+  c.partial = tmp;
+  c.renameTo = finalPath;
   if (f->id == QLatin1String("zip")) {
-    j.program = QStringLiteral("zip");
-    j.args = QStringList{QStringLiteral("-r"), QStringLiteral("-q"), QStringLiteral("-y"), QLatin1Char('-') + n, tmp};
+    c.program = QStringLiteral("zip");
+    c.args = QStringList{QStringLiteral("-r"), QStringLiteral("-q"), QStringLiteral("-y"), QLatin1Char('-') + n, tmp};
   } else if (f->id == QLatin1String("7z")) {
-    j.program = sevenZip();
-    j.args = QStringList{QStringLiteral("a"), QStringLiteral("-bd"), QStringLiteral("-y"),
-                         QStringLiteral("-mx=") + n, tmp};
-    j.maxOkCode = 1;
+    c.program = sevenZip();
+    c.args = QStringList{QStringLiteral("a"), QStringLiteral("-bso0"), QStringLiteral("-bsp1"), QStringLiteral("-y"),
+                     QStringLiteral("-mx=") + n, tmp};
+    c.maxOkCode = 1;
+    c.percent = true;
   } else {
-    j.program = QStringLiteral("tar");
+    c.program = QStringLiteral("tar");
     QString cmd;
     if (f->id == QLatin1String("tar.gz")) {
       cmd = QStringLiteral("gzip -") + n;
@@ -362,15 +295,10 @@ void ArchiveManager::compress(const QStringList &paths, const QString &outDir, c
       cmd = QStringLiteral("zstd -") + n + QStringLiteral(" -T0");
     }
     if (!cmd.isEmpty()) {
-      j.args << QStringLiteral("-I") << cmd;
+      c.args << QStringLiteral("-I") << cmd;
     }
-    j.args << QStringLiteral("-cf") << tmp;
+    c.args << QStringLiteral("-cf") << tmp;
   }
-  j.args += names;
-  j.finish = [tmp, finalPath](bool ok) {
-    if (!ok || !QFile::rename(tmp, finalPath)) {
-      QFile::remove(tmp);
-    }
-  };
-  enqueue(std::move(j));
+  c.args += names;
+  queue_->enqueueCommand(c);
 }

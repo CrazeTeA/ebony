@@ -1,10 +1,9 @@
 #pragma once
+#include "OperationQueue.hpp"
 #include <QList>
 #include <QObject>
-#include <QQueue>
 #include <QString>
 #include <QStringList>
-#include <functional>
 
 namespace mango::archive {
 struct Format {
@@ -25,11 +24,11 @@ const Format *formatById(const QString &id);
 QString sourceOf(const QString &dir);
 } // namespace mango::archive
 
-// Runs archive tools one at a time in the background and reports through signals (a banner in the window).
+// Builds the archiver commands and hands them to the operation queue (progress, pause, cancel in its panel).
 class ArchiveManager : public QObject {
   Q_OBJECT
 public:
-  explicit ArchiveManager(QObject *parent = nullptr);
+  explicit ArchiveManager(OperationQueue *queue, QObject *parent = nullptr);
 
   // intoNewFolder: every archive goes to its own new folder "<destDir>/<archive name>/"; otherwise straight to destDir.
   void extract(const QStringList &archives, const QString &destDir, bool intoNewFolder);
@@ -40,28 +39,12 @@ public:
                 int level);
 
 signals:
-  void busy(const QString &text);
-  void done(const QString &text, bool ok);
+  void done(const QString &text, bool ok); // only problems found before a job is queued
   void browseReady(const QString &folder, qulonglong tag);
 
 private:
-  struct Job {
-    QString title, okText, failText;
-    QString program;
-    QStringList args;
-    QString workDir;
-    QString stdoutFile;  // the program output goes to this file (single compressed files)
-    int maxOkCode = 0;   // 7z and unrar return 1 for warnings
-    bool silent = false; // no message on success
-    std::function<bool()> prepare;
-    std::function<void(bool)> finish;
-  };
-  Job extractJob(const QString &archive, const QString &target) const;
-  void enqueue(Job job);
-  void startNext();
-  void finishJob(const Job &job, bool ok, const QString &err);
+  OperationQueue::Command extractCommand(const QString &archive, const QString &target, bool fresh) const;
 
-  QQueue<Job> queue_;
-  bool running_ = false;
+  OperationQueue *queue_;
   bool pruned_ = false;
 };

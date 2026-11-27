@@ -19,6 +19,12 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <QStandardPaths>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -33,6 +39,7 @@ QString verb(Kind k) {
   case Kind::Move: return QStringLiteral("Moving");
   case Kind::Delete: return QStringLiteral("Deleting");
   case Kind::Symlink: return QStringLiteral("Linking");
+  case Kind::Archive: return QStringLiteral("Archiving");
   }
   return {};
 }
@@ -43,6 +50,7 @@ QString pastVerb(Kind k) {
   case Kind::Move: return QStringLiteral("Moved");
   case Kind::Delete: return QStringLiteral("Deleted");
   case Kind::Symlink: return QStringLiteral("Linked");
+  case Kind::Archive: return QStringLiteral("Archived");
   }
   return {};
 }
@@ -103,6 +111,7 @@ struct OperationQueue::Job {
   ConflictPolicy policy = ConflictPolicy::Ask;
   QStringList sources;
   QString dst;
+  Command cmd;
   std::atomic<bool> cancel{false};
   std::atomic<bool> pause{false};
   std::mutex m; // защищает answerReady/applyAll/answer и служит для cv
@@ -116,6 +125,221 @@ struct OperationQueue::Job {
 // прогресс уходит в GUI через QMetaObject::invokeMethod (queued).
 class OperationQueue::Runner {
 public:
+    // ---- внешняя программа (архиваторы) ----
+
+  // Сколько байт прочитал процесс (rchar в /proc/<pid>/io); -1 = недоступно.
+  static qint64 procRead(pid_t pid) {
+    QFile f(QStringLiteral("/proc/%1/io").arg(pid));
+    if (!f.open(QIODevice::ReadOnly)) {
+      return -1;
+    }
+    const QList<QByteArray> lines = f.readAll().split('\n');
+    for (const QByteArray &l : lines) {
+      if (l.startsWith("rchar:")) {
+        return l.mid(6).trimmed().toLongLong();
+      }
+    }
+    return -1;
+  }
+
+  // Последний "NN%" в выводе программы (7z -bsp1); -1 = нет.
+  static int lastPercent(const QByteArray &out) {
+    for (qsizetype k = out.size() - 1; k > 0; --k) {
+      if (out[k] != '%') {
+        continue;
+      }
+      qsizetype s = k;
+      while (s > 0 && out[s - 1] >= '0' && out[s - 1] <= '9') {
+        --s;
+      }
+      if (s < k && k - s <= 3) {
+        return out.mid(s, k - s).toInt();
+      }
+    }
+    return -1;
+  }
+
+  // Самая полезная строка вывода программы: первая с "error" с конца, иначе последняя непустая.
+  static QString errorLine(const QByteArray &out) {
+    const QStringList lines = QString::fromUtf8(out).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (auto it = lines.crbegin(); it != lines.crend(); ++it) {
+      if (it->contains(QLatin1String("rror"), Qt::CaseInsensitive)) {
+        return it->trimmed();
+      }
+    }
+    return lines.isEmpty() ? QString() : lines.last().trimmed();
+  }
+
+  void failRaw(const QString &msg) {
+    ++errors_;
+    if (firstError_.isEmpty()) {
+      firstError_ = msg;
+    }
+  }
+
+  void doCommand() {
+    const Command &c = job_.cmd;
+    for (const QString &p : c.measure) {
+      total_ += treeSize(p);
+      if (!alive()) {
+        return;
+      }
+    }
+    state_ = State::Running;
+    speedT_ = Clock::now();
+    speedBytes_ = 0;
+    avgSpeed_ = true;
+    runStart_ = Clock::now();
+    post(true);
+
+    const QString exe = QStandardPaths::findExecutable(c.program);
+    if (exe.isEmpty()) {
+      failRaw(QStringLiteral("%1 is not installed").arg(c.program));
+      return;
+    }
+    if (!c.makeDir.isEmpty() && !QDir().mkpath(c.makeDir)) {
+      failRaw(QStringLiteral("cannot create the folder"));
+      return;
+    }
+    if (!c.partial.isEmpty()) {
+      ::unlink(enc(c.partial).constData()); // остаток прерванной работы: 7z и zip дописали бы в него
+    }
+
+    std::vector<QByteArray> store; // argv[0] и аргументы в системной кодировке
+    store.push_back(enc(c.program));
+    for (const QString &a : c.args) {
+      store.push_back(enc(a));
+    }
+    std::vector<char *> argv;
+    for (QByteArray &b : store) {
+      argv.push_back(b.data());
+    }
+    argv.push_back(nullptr);
+
+    int fds[2];
+    if (::pipe2(fds, O_CLOEXEC) != 0) {
+      failRaw(errText(errno));
+      return;
+    }
+    posix_spawn_file_actions_t fa;
+    posix_spawnattr_t attr;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawnattr_init(&attr);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0); // запрос пароля не должен виснуть
+    if (c.stdoutFile.isEmpty()) {
+      posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+    } else {
+      posix_spawn_file_actions_addopen(&fa, 1, enc(c.stdoutFile).constData(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    }
+    posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+    if (!c.workDir.isEmpty()) {
+      posix_spawn_file_actions_addchdir_np(&fa, enc(c.workDir).constData());
+    }
+    posix_spawnattr_setpgroup(&attr, 0); // своя группа: сигналы достанутся и дочерним (tar -> xz)
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+    pid_t pid = 0;
+    const int rc = ::posix_spawn(&pid, enc(exe).constData(), &fa, &attr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    posix_spawnattr_destroy(&attr);
+    ::close(fds[1]);
+    const int rd = fds[0];
+    if (rc != 0) {
+      ::close(rd);
+      failRaw(errText(rc));
+      return;
+    }
+    ::fcntl(rd, F_SETFL, O_NONBLOCK);
+
+    QByteArray tail; // хвост вывода программы: из него берётся текст ошибки
+    const auto drain = [&] {
+      char buf[4096];
+      ssize_t n = 0;
+      while ((n = ::read(rd, buf, sizeof buf)) > 0) {
+        tail.append(buf, static_cast<qsizetype>(n));
+        if (tail.size() > 8192) {
+          tail.remove(0, tail.size() - 4096);
+        }
+      }
+    };
+
+    bool paused = false;
+    Clock::time_point pauseT;
+    bool killed = false;
+    int status = 0;
+    while (true) {
+      if (!killed && (job_.cancel.load() || st_.stop_requested())) {
+        ::kill(-pid, SIGTERM);
+        ::kill(-pid, SIGCONT); // остановленный процесс иначе не увидит SIGTERM
+        killed = true;
+      }
+      const bool wantPause = job_.pause.load();
+      if (!killed && wantPause != paused) {
+        ::kill(-pid, wantPause ? SIGSTOP : SIGCONT);
+        paused = wantPause;
+        if (paused) {
+          pauseT = Clock::now();
+        } else { // после паузы скорость считаем заново
+          pausedSec_ += std::chrono::duration<double>(Clock::now() - pauseT).count();
+          speedT_ = Clock::now();
+          speedBytes_ = done_;
+          speed_ = 0.0;
+        }
+      }
+      pollfd pfd{rd, POLLIN, 0};
+      if (::poll(&pfd, 1, 100) > 0) {
+        drain();
+      }
+      const pid_t w = ::waitpid(pid, &status, WNOHANG);
+      if (w == pid) {
+        break;
+      }
+      if (w < 0 && errno != EINTR) {
+        status = -1;
+        break;
+      }
+      if (!paused && total_ > 0) {
+        qint64 d = -1;
+        if (c.percent) {
+          const int pc = lastPercent(tail);
+          if (pc >= 0) {
+            d = total_ / 100 * pc;
+          }
+        } else {
+          d = procRead(pid);
+        }
+        if (d >= 0) { // не назад, и не выше 99%: 100% покажет только завершение
+          done_ = std::max(done_, std::min(d, total_ / 100 * 99));
+        }
+        post();
+      }
+    }
+    drain();
+    ::close(rd);
+
+    bool ok = !killed && status != -1 && WIFEXITED(status) && WEXITSTATUS(status) <= c.maxOkCode;
+    if (!ok && !killed) {
+      const QString line = errorLine(tail);
+      failRaw(line.isEmpty() ? QStringLiteral("exit code %1").arg(WIFEXITED(status) ? WEXITSTATUS(status) : -1)
+                             : line);
+    }
+    if (ok && !c.partial.isEmpty() && !c.renameTo.isEmpty() &&
+        ::rename(enc(c.partial).constData(), enc(c.renameTo).constData()) != 0) {
+      failRaw(errText(errno));
+      ok = false;
+    }
+    if (!ok) { // отмена или ошибка: убираем недоделанное
+      if (!c.partial.isEmpty()) {
+        ::unlink(enc(c.partial).constData());
+      }
+      if (!c.freshDir.isEmpty()) {
+        std::error_code ec;
+        std::filesystem::remove_all(std::filesystem::path(enc(c.freshDir).constData()), ec);
+      }
+    } else {
+      ++items_;
+    }
+  }
+
   Runner(OperationQueue *q, Job &job, std::stop_token st) : q_(q), job_(job), st_(st) {}
 
   void run() {
@@ -130,6 +354,7 @@ public:
     case Kind::Move: doCopyMove(true); break;
     case Kind::Delete: doDelete(); break;
     case Kind::Symlink: doSymlink(); break;
+    case Kind::Archive: doCommand(); break;
     }
     const bool cancelled = job_.cancel.load() || st_.stop_requested();
     finish(cancelled ? State::Cancelled : (errors_ > 0 ? State::Failed : State::Done));
@@ -181,6 +406,10 @@ private:
       speed_ = speed_ <= 0.0 ? inst : 0.7 * speed_ + 0.3 * inst;
       speedT_ = now;
       speedBytes_ = done_;
+    }
+    if (avgSpeed_) { // архиваторы: средняя скорость с начала (без пауз) даёт ровное «осталось»
+      const double el = std::chrono::duration<double>(now - runStart_).count() - pausedSec_;
+      speed_ = el >= 3.0 ? static_cast<double>(done_) / el : 0.0;
     }
     const Progress p = snapshot();
     const int id = job_.id;
@@ -656,6 +885,9 @@ private:
   Clock::time_point lastPost_{};
   Clock::time_point speedT_ = Clock::now();
   qint64 speedBytes_ = 0;
+  bool avgSpeed_ = false;
+  Clock::time_point runStart_ = Clock::now();
+  double pausedSec_ = 0.0;
 };
 
 // ---------- OperationQueue ----------
@@ -695,6 +927,32 @@ int OperationQueue::enqueue(Kind kind, const QStringList &sources, const QString
   info.policy = policy;
   info.title = makeTitle(kind, sources, dstDir);
   info.dstName = dstDir.isEmpty() ? QString() : folderName(dstDir);
+  infos_.push_back(info);
+  jobs_.insert(job->id, job);
+  {
+    std::lock_guard lk(mu_);
+    pending_.push_back(job);
+  }
+  cv_.notify_one();
+  emit changed();
+  return job->id;
+}
+
+int OperationQueue::enqueueCommand(const Command &cmd) {
+  auto job = std::make_shared<Job>();
+  job->id = nextId_++;
+  job->kind = Kind::Archive;
+  job->policy = ConflictPolicy::KeepBoth;
+  job->cmd = cmd;
+
+  JobInfo info;
+  info.id = job->id;
+  info.kind = Kind::Archive;
+  info.policy = ConflictPolicy::KeepBoth;
+  info.title = cmd.title;
+  info.okText = cmd.okText;
+  info.failText = cmd.failText;
+  info.silent = cmd.silent;
   infos_.push_back(info);
   jobs_.insert(job->id, job);
   {
@@ -858,14 +1116,30 @@ void OperationQueue::finishJob(int id, const Progress &p) {
   i->etaSec = -1;
   i->current.clear();
   i->conflict = Conflict{};
+  std::function<void(bool)> callback; // обратный вызов задачи-архиватора (в GUI-потоке)
+  if (const auto jt = jobs_.constFind(id); jt != jobs_.constEnd()) {
+    callback = (*jt)->cmd.finish;
+  }
   jobs_.remove(id); // управляющий объект больше не нужен (поток держит свою копию)
   const JobInfo copy = *i;
   emit changed();
   emit jobFinished(copy, summaryFor(copy));
+  if (callback) {
+    callback(copy.state == State::Done);
+  }
 }
 
 // Итог для сообщения: "Copied 3 items to Documents · 1 renamed".
 QString OperationQueue::summaryFor(const JobInfo &i) {
+  if (i.kind == Kind::Archive) {
+    switch (i.state) {
+    case State::Done: return i.okText;
+    case State::Failed:
+      return i.failText + (i.firstError.isEmpty() ? QString() : QStringLiteral(": ") + i.firstError);
+    case State::Cancelled: return QStringLiteral("Cancelled: ") + i.title;
+    default: return {};
+    }
+  }
   switch (i.state) {
   case State::Done: {
     QString s = QStringLiteral("%1 %2").arg(pastVerb(i.kind), itemsText(i.itemsDone));

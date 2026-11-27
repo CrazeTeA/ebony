@@ -396,9 +396,9 @@ MainWindow::MainWindow() {
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
 
-  // Archives (extract, browse, compress) run in the background; the banner shows what is going on.
-  archives_ = new ArchiveManager(this);
-  connect(archives_, &ArchiveManager::busy, this, [this](const QString &t) { banner_->showBusy(t); });
+  // Archives (extract, browse, compress) go through the operation queue: progress, pause and cancel
+  // are in its panel. The manager only reports what it found before queuing and the opened folder.
+  archives_ = new ArchiveManager(queue_, this);
   connect(archives_, &ArchiveManager::done, this,
           [this](const QString &t, bool ok) { banner_->showInfo(t, ok ? 3500 : 8000); });
   connect(archives_, &ArchiveManager::browseReady, this, [this](const QString &dir, qulonglong tag) {
@@ -422,7 +422,9 @@ MainWindow::MainWindow() {
   connect(queue_, &OperationQueue::jobFinished, this,
           [this](const OperationQueue::JobInfo &info, const QString &summary) {
             if (info.state == OperationQueue::State::Done) {
-              banner_->showInfo(summary, 3500);
+              if (!info.silent) {
+                banner_->showInfo(summary, 3500);
+              }
             } else if (info.state == OperationQueue::State::Failed) {
               banner_->showInfo(summary, 8000);
             }
