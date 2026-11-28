@@ -7,11 +7,13 @@
 #include "Keymap.hpp"
 #include "OperationQueue.hpp"
 #include "OperationsPanel.hpp"
+#include "PasswordPanel.hpp"
 #include "PreviewPanel.hpp"
 #include "Sidebar.hpp"
 #include "TabbedPane.hpp"
 #include "Theme.hpp"
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -93,7 +95,13 @@ DriveList listDrives() {
 
 const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
 constexpr int kMaxRecents = 20;
-constexpr int kMaxHistory = 200;
+  constexpr int kMaxHistory = 200;
+
+  // A folder or a path inside an archive: history skips only what has disappeared.
+  bool navigable(const QString &p) {
+    mango::archive::Split s;
+    return QFileInfo(p).isDir() || mango::archive::splitVirtual(p, &s);
+  }
 
 // Preview width: ~20% of the content area, but 240..420 px. Until the user drags the splitter
 // (property userSized) it is recomputed on every resize; all other width goes to the main panel.
@@ -417,6 +425,26 @@ MainWindow::MainWindow() {
     }
     banner_->showInfo(tr("Viewing a temporary copy: changes are not saved to the archive"), 5000);
   });
+  connect(archives_, &ArchiveManager::passwordRequested, this,
+          [this](int token, const QString &name, bool wrong) {
+            delete findChild<PasswordPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
+            auto *panel = new PasswordPanel(token, name, wrong, this);
+            connect(panel, &PasswordPanel::submitted, archives_, &ArchiveManager::submitPassword);
+            connect(panel, &PasswordPanel::cancelled, archives_, &ArchiveManager::cancelPassword);
+            connect(panel, &PasswordPanel::closed, this, [this] { active_->focusView(); });
+});
+  // The contents of an archive that a pane has opened as a folder.
+  connect(archives_, &ArchiveManager::listed, this,
+          [this](const QString &archive, const QList<mango::archive::Entry> &entries, const QString &error,
+                 qulonglong tag) {
+            for (FileSystemPane *p : allPanes()) {
+              if (tag != 0 && reinterpret_cast<quintptr>(p) == static_cast<quintptr>(tag)) {
+                p->setArchiveEntries(archive, entries, error);
+              }
+            }
+          });
+  connect(archives_, &ArchiveManager::entryReady, this,
+          [](const QString &path) { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); });
 
   // Result of a queued operation: "Copied 3 items to Documents · 1 renamed".
   connect(queue_, &OperationQueue::jobFinished, this,
@@ -425,7 +453,7 @@ MainWindow::MainWindow() {
               if (!info.silent) {
                 banner_->showInfo(summary, 3500);
               }
-            } else if (info.state == OperationQueue::State::Failed) {
+            } else if (info.state == OperationQueue::State::Failed && !info.passwordNeeded) {
               banner_->showInfo(summary, 8000);
             }
           });
@@ -761,7 +789,7 @@ void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
 
 void MainWindow::goBack() {
   History &h = history_[active_];
-  while (!h.back.isEmpty() && !QFileInfo(h.back.last()).isDir()) {
+  while (!h.back.isEmpty() && !navigable(h.back.last())) {
     h.back.removeLast(); // the folder was deleted: skip it
   }
   if (h.back.isEmpty()) {
@@ -776,7 +804,7 @@ void MainWindow::goBack() {
 
 void MainWindow::goForward() {
   History &h = history_[active_];
-  while (!h.fwd.isEmpty() && !QFileInfo(h.fwd.last()).isDir()) {
+  while (!h.fwd.isEmpty() && !navigable(h.fwd.last())) {
     h.fwd.removeLast();
   }
   if (h.fwd.isEmpty()) {
@@ -1003,8 +1031,18 @@ void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, co
   if (paths.isEmpty()) {
     return;
   }
-  const QString dir = pane->path();
-  if (action == QLatin1String("browse")) {
+  mango::archive::Split vs; // inside an archive "the folder" is the folder that holds the archive
+  const QString dir = mango::archive::splitVirtual(pane->path(), &vs) ? QFileInfo(vs.archive).absolutePath()
+                                                                      : pane->path();
+  if (action == QLatin1String("list")) {
+    archives_->list(paths.first(), arg.toULongLong());
+  } else if (action == QLatin1String("extract-entries")) { // paths: archive, destination, items...
+    if (paths.size() > 2) {
+      archives_->extractEntries(paths[0], paths[1], paths.mid(2));
+    }
+  } else if (action == QLatin1String("open-entry")) {
+    archives_->openEntry(paths.first(), arg);
+  } else if (action == QLatin1String("browse")) {
     // arg == "here": open in the pane that asked; otherwise in a new tab.
     const qulonglong tag =
         arg == QLatin1String("here") ? static_cast<qulonglong>(reinterpret_cast<quintptr>(pane)) : 0;
@@ -1026,9 +1064,9 @@ void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, co
     delete findChild<CompressPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
     auto *panel = new CompressPanel(paths, this);
     connect(panel, &CompressPanel::requested, this,
-            [this, paths, dir](const QString &stem, const QString &fmt, int level) {
-              archives_->compress(paths, dir, stem, fmt, level);
-            });
+    [this, paths, dir](const QString &stem, const QString &fmt, int level, const QString &password) {
+      archives_->compress(paths, dir, stem, fmt, level, password.toUtf8());
+    });
     connect(panel, &CompressPanel::closed, pane, &FileSystemPane::focusView);
   }
 }

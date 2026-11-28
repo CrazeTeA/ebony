@@ -25,6 +25,8 @@ add_executable(ebony
         src/FsUtil.cpp src/InfoPanel.cpp src/OpenWith.cpp
         src/CloseButton.cpp
         src/Archive.cpp src/CompressPanel.cpp
+        src/ArchiveView.cpp
+        src/PasswordPanel.cpp
         src/FileManagerService.cpp)
 
 target_compile_options(ebony PRIVATE

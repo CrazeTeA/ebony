@@ -1,4 +1,5 @@
 #pragma once
+#include <QByteArray>
 #include <QDateTime>
 #include <QHash>
 #include <QList>
@@ -57,7 +58,11 @@ public:
     int maxOkCode = 0;  // 7z и unrar возвращают 1 при предупреждениях
     bool silent = false; // без сообщения об успехе
     bool percent = false; // программа печатает "NN%" (7z -bsp1): прогресс берётся из её вывода
-    std::function<void(bool)> finish; // в GUI-потоке после завершения; true = успех
+    // Не пустой: программа запускается в псевдотерминале и получает пароль в ответ на запрос.
+    // В аргументах командной строки пароля нет, поэтому в `ps` его не видно.
+    QByteArray password;
+    bool askPassword = false; // ошибка из-за пароля помечает задачу как passwordNeeded
+    std::function<void(bool ok, bool needPassword)> finish; // в GUI-потоке после завершения
   };
 
   struct JobInfo {
@@ -80,6 +85,7 @@ public:
     int skipped = 0;
     QString okText, failText; // для Archive
     bool silent = false;
+    bool passwordNeeded = false; // архив зашифрован (или пароль не подошёл)
     Conflict conflict; // не пусто, пока задача ждёт ответа
 
     bool isBytes() const { return kind == Kind::Copy || kind == Kind::Move || kind == Kind::Archive; }
@@ -102,6 +108,7 @@ public:
     int renamed = 0;
     int replaced = 0;
     int skipped = 0;
+    bool needPassword = false;
   };
 
   explicit OperationQueue(QObject *parent = nullptr);

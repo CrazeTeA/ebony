@@ -1,4 +1,5 @@
 #pragma once
+#include "Archive.hpp"
 #include <QChar>
 #include <QFrame>
 #include <QFutureWatcher>
@@ -26,6 +27,7 @@ class QTimer;
 class ResultModel;
 class ResultDelegate;
 class BandWidget;
+class ArchiveView;
 
 namespace mango::search {
 class Index;
@@ -59,8 +61,10 @@ public:
   void newFolder();
   void newFile(); // empty file with a unique name, then inline rename
   void selectAllItems();
+  // The answer to archiveAction("list"): the contents of an archive opened as a folder.
+  void setArchiveEntries(const QString &archive, const QList<mango::archive::Entry> &entries, const QString &error);
 
-signals:
+  signals:
   void activated(FileSystemPane *self);
   void currentFileChanged(const QString &path);
   void pathChanged(const QString &dir);
@@ -109,6 +113,11 @@ private:
   void chooseApplication(const QStringList &paths);
   void extractTo(const QStringList &archives);
   void activatePath(const QString &path, bool isDir); // Enter / double click / "Open"
+  // An archive as a folder (page 3 of the stack)
+  bool inArchive() const;
+  void openArchive(const QString &archive, const QString &inner);
+  void leaveArchive();
+  void showArchiveMenu(const QPoint &global);
 
   // Rubber-band selection in the list view
   bool handleBandEvent(QEvent *e);
@@ -165,6 +174,8 @@ private:
   int searchGen_ = 0;         // results of an outdated query are dropped
   bool searchActive_ = false; // the results page is shown
   QString searchSummary_;
+
+  ArchiveView *archive_ = nullptr; // page 3: an archive shown as a folder
 
   friend class FileDelegate;
 };

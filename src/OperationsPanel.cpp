@@ -664,7 +664,7 @@ OperationsPanel::OperationsPanel(OperationQueue *queue, QWidget *parent) : QFram
   connect(queue_, &OperationQueue::changed, this, &OperationsPanel::sync);
   // Успешные и отменённые задачи исчезают сразу; с ошибками остаются до «Закрыть».
   connect(queue_, &OperationQueue::jobFinished, this, [this](const OperationQueue::JobInfo &info, const QString &) {
-    if (info.state != OperationQueue::State::Failed) {
+    if (info.state != OperationQueue::State::Failed || info.passwordNeeded) {
       queue_->dismiss(info.id);
     }
   });

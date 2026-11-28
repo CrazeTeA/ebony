@@ -22,6 +22,7 @@
 #include <QStandardPaths>
 #include <poll.h>
 #include <signal.h>
+#include <cstdlib>
 #include <spawn.h>
 #include <sys/wait.h>
 extern char **environ;
@@ -177,8 +178,16 @@ public:
     }
   }
 
-  void doCommand() {
-    const Command &c = job_.cmd;
+    void doCommand() {
+    Command &c = job_.cmd;
+    struct Wipe { // пароль не должен жить в памяти дольше задачи
+      QByteArray &b;
+      ~Wipe() {
+        b.fill('\0');
+        b.clear();
+      }
+    } wipe{c.password};
+
     for (const QString &p : c.measure) {
       total_ += treeSize(p);
       if (!alive()) {
@@ -216,33 +225,59 @@ public:
     }
     argv.push_back(nullptr);
 
-    int fds[2];
-    if (::pipe2(fds, O_CLOEXEC) != 0) {
+    // С паролем программа получает псевдотерминал: запрос пароля читается с него, а не из аргументов.
+    const bool pty = !c.password.isEmpty();
+    int master = -1;
+    int fds[2] = {-1, -1};
+    char slave[128] = {};
+    if (pty) {
+      master = ::posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+      if (master < 0 || ::grantpt(master) != 0 || ::unlockpt(master) != 0 ||
+          ::ptsname_r(master, slave, sizeof slave) != 0) {
+        const int e = errno;
+        if (master >= 0) {
+          ::close(master);
+        }
+        failRaw(errText(e));
+        return;
+      }
+    } else if (::pipe2(fds, O_CLOEXEC) != 0) {
       failRaw(errText(errno));
       return;
     }
+
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t attr;
     posix_spawn_file_actions_init(&fa);
     posix_spawnattr_init(&attr);
-    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0); // запрос пароля не должен виснуть
-    if (c.stdoutFile.isEmpty()) {
-      posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+    if (pty) {
+      // Новая сессия; открытие slave без O_NOCTTY делает его управляющим терминалом.
+      posix_spawn_file_actions_addopen(&fa, 0, slave, O_RDWR, 0);
+      posix_spawn_file_actions_adddup2(&fa, 0, 1);
+      posix_spawn_file_actions_adddup2(&fa, 0, 2);
+      posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
     } else {
-      posix_spawn_file_actions_addopen(&fa, 1, enc(c.stdoutFile).constData(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+      posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+      if (c.stdoutFile.isEmpty()) {
+        posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
+      } else {
+        posix_spawn_file_actions_addopen(&fa, 1, enc(c.stdoutFile).constData(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+      }
+      posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
+      posix_spawnattr_setpgroup(&attr, 0); // своя группа: сигналы достанутся и дочерним (tar -> xz)
+      posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
     }
-    posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
     if (!c.workDir.isEmpty()) {
       posix_spawn_file_actions_addchdir_np(&fa, enc(c.workDir).constData());
     }
-    posix_spawnattr_setpgroup(&attr, 0); // своя группа: сигналы достанутся и дочерним (tar -> xz)
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
     pid_t pid = 0;
     const int rc = ::posix_spawn(&pid, enc(exe).constData(), &fa, &attr, argv.data(), environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
-    ::close(fds[1]);
-    const int rd = fds[0];
+    if (!pty) {
+      ::close(fds[1]);
+    }
+    const int rd = pty ? master : fds[0];
     if (rc != 0) {
       ::close(rd);
       failRaw(errText(rc));
@@ -250,7 +285,11 @@ public:
     }
     ::fcntl(rd, F_SETFL, O_NONBLOCK);
 
-    QByteArray tail; // хвост вывода программы: из него берётся текст ошибки
+    QByteArray tail;  // хвост вывода программы: из него берётся текст ошибки и процент
+    QByteArray fresh; // вывод после последнего ответа на запрос пароля
+    int answers = 0;
+    bool promptSeen = false;
+    Clock::time_point answerAt;
     const auto drain = [&] {
       char buf[4096];
       ssize_t n = 0;
@@ -259,6 +298,19 @@ public:
         if (tail.size() > 8192) {
           tail.remove(0, tail.size() - 4096);
         }
+        if (pty) {
+          fresh.append(buf, static_cast<qsizetype>(n));
+        }
+      }
+      if (pty && answers < 4 && !promptSeen && !fresh.isEmpty()) {
+        const QByteArray low = fresh.toLower();
+        if (low.contains("enter password") || low.contains("verify password") || low.contains("re-enter password") ||
+            low.contains("reenter password")) {
+          promptSeen = true; // отвечаем чуть позже: программа ещё переключает терминал, а это сбрасывает ввод
+          answerAt = Clock::now() + std::chrono::milliseconds(150);
+            } else if (fresh.size() > 4096) {
+              fresh.remove(0, fresh.size() - 1024);
+            }
       }
     };
 
@@ -284,6 +336,13 @@ public:
           speedBytes_ = done_;
           speed_ = 0.0;
         }
+      }
+      if (promptSeen && Clock::now() >= answerAt) {
+        const QByteArray line = c.password + '\n';
+        [[maybe_unused]] const ssize_t wr = ::write(master, line.constData(), static_cast<std::size_t>(line.size()));
+        ++answers;
+        promptSeen = false;
+        fresh.clear();
       }
       pollfd pfd{rd, POLLIN, 0};
       if (::poll(&pfd, 1, 100) > 0) {
@@ -315,12 +374,31 @@ public:
     }
     drain();
     ::close(rd);
+    if (pty) {
+      tail.replace(c.password, "***"); // пароль не должен попасть в текст ошибки
+    }
+    if (qEnvironmentVariableIsSet("EBONY_DEBUG_ARCHIVE")) { // диагностика: запуск из терминала с этой переменной
+      qWarning("archive: %s (pty=%d) status=%d\n%s", c.program.toLocal8Bit().constData(), pty ? 1 : 0, status,
+               tail.constData());
+    }
 
     bool ok = !killed && status != -1 && WIFEXITED(status) && WEXITSTATUS(status) <= c.maxOkCode;
     if (!ok && !killed) {
+      if (c.askPassword) {
+        const QByteArray low = tail.toLower();
+        const bool wrong = low.contains("wrong password") || low.contains("incorrect password") ||
+                           low.contains("password is incorrect");
+        if (pty) { // пароль уже вводили: "Enter password" остаётся в выводе всегда и ничего не значит
+          needPassword_ = wrong;
+        } else {
+          needPassword_ = wrong || low.contains("enter password") || low.contains("passphrase required") ||
+                          low.contains("encrypted file") || low.contains("break signaled");
+        }
+      }
       const QString line = errorLine(tail);
-      failRaw(line.isEmpty() ? QStringLiteral("exit code %1").arg(WIFEXITED(status) ? WEXITSTATUS(status) : -1)
-                             : line);
+      failRaw(needPassword_ ? QStringLiteral("password required or wrong")
+                            : (line.isEmpty() ? QStringLiteral("exit code %1").arg(WIFEXITED(status) ? WEXITSTATUS(status) : -1)
+                                              : line));
     }
     if (ok && !c.partial.isEmpty() && !c.renameTo.isEmpty() &&
         ::rename(enc(c.partial).constData(), enc(c.renameTo).constData()) != 0) {
@@ -389,6 +467,7 @@ private:
     p.renamed = renamed_;
     p.replaced = replaced_;
     p.skipped = skipped_;
+    p.needPassword = needPassword_;
     return p;
   }
 
@@ -886,6 +965,7 @@ private:
   Clock::time_point speedT_ = Clock::now();
   qint64 speedBytes_ = 0;
   bool avgSpeed_ = false;
+  bool needPassword_ = false;
   Clock::time_point runStart_ = Clock::now();
   double pausedSec_ = 0.0;
 };
@@ -1112,11 +1192,12 @@ void OperationQueue::finishJob(int id, const Progress &p) {
   i->renamed = p.renamed;
   i->replaced = p.replaced;
   i->skipped = p.skipped;
+  i->passwordNeeded = p.needPassword;
   i->speed = 0.0;
   i->etaSec = -1;
   i->current.clear();
   i->conflict = Conflict{};
-  std::function<void(bool)> callback; // обратный вызов задачи-архиватора (в GUI-потоке)
+  std::function<void(bool, bool)> callback; // обратный вызов задачи-архиватора (в GUI-потоке)
   if (const auto jt = jobs_.constFind(id); jt != jobs_.constEnd()) {
     callback = (*jt)->cmd.finish;
   }
@@ -1125,7 +1206,7 @@ void OperationQueue::finishJob(int id, const Progress &p) {
   emit changed();
   emit jobFinished(copy, summaryFor(copy));
   if (callback) {
-    callback(copy.state == State::Done);
+    callback(copy.state == State::Done, copy.passwordNeeded);
   }
 }
 

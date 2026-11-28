@@ -7,14 +7,15 @@ class QLabel;
 class QLineEdit;
 class QSlider;
 
-// "Compress" card over the window: name, format and level. Closed by the cross, Esc or the buttons.
+// "Compress" card over the window: name, format, level and an optional password (zip, 7z).
+// Closed by the cross, Esc or the buttons.
 class CompressPanel : public QFrame {
     Q_OBJECT
   public:
     CompressPanel(const QStringList &paths, QWidget *host);
 
     signals:
-      void requested(const QString &stem, const QString &formatId, int level);
+      void requested(const QString &stem, const QString &formatId, int level, const QString &password);
     void closed();
 
 protected:
@@ -36,6 +37,9 @@ private:
     QWidget *levelRow_ = nullptr;
     QSlider *level_ = nullptr;
     QLabel *levelText_ = nullptr;
+    QWidget *passRow_ = nullptr;
+    QLineEdit *pass_ = nullptr;
+    QLineEdit *pass2_ = nullptr;
     QButtonGroup *group_ = nullptr;
     bool dismissed_ = false;
 };

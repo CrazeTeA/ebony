@@ -97,6 +97,32 @@ CompressPanel::CompressPanel(const QStringList &paths, QWidget *host) : QFrame(h
   lr->addWidget(levelText_);
   root->addWidget(levelRow_);
 
+  // Password (zip and 7z): the archive is encrypted with AES-256. The second field protects from a typo.
+  passRow_ = new QWidget;
+  passRow_->setStyleSheet(QStringLiteral("background:transparent;"));
+  auto *pl = new QVBoxLayout(passRow_);
+  pl->setContentsMargins(0, 0, 0, 0);
+  pl->setSpacing(6);
+  pass_ = new QLineEdit;
+  pass_->setEchoMode(QLineEdit::Password);
+  pass_->setPlaceholderText(tr("Password (optional)"));
+  pass2_ = new QLineEdit;
+  pass2_->setEchoMode(QLineEdit::Password);
+  pass2_->setPlaceholderText(tr("Repeat password"));
+  pass2_->hide();
+  connect(pass_, &QLineEdit::textChanged, this, [this](const QString &t) {
+    pass2_->setVisible(!t.isEmpty());
+    layout()->activate();
+    adjustSize();
+    reposition();
+  });
+  connect(pass2_, &QLineEdit::textChanged, this, [this] { pass2_->setStyleSheet(QString()); });
+  connect(pass_, &QLineEdit::returnPressed, this, &CompressPanel::submit);
+  connect(pass2_, &QLineEdit::returnPressed, this, &CompressPanel::submit);
+  pl->addWidget(pass_);
+  pl->addWidget(pass2_);
+  root->addWidget(passRow_);
+
   // Buttons.
   auto *buttons = new QHBoxLayout;
   buttons->addStretch(1);
@@ -143,6 +169,12 @@ void CompressPanel::selectFormat(const QString &id) {
     }
   }
   ext_->setText(f->ext);
+  const bool canEncrypt = id == QLatin1String("zip") || id == QLatin1String("7z");
+  passRow_->setVisible(canEncrypt);
+  if (!canEncrypt) {
+    pass_->clear();
+    pass2_->clear();
+  }
   const bool hasLevel = f->maxLevel > f->minLevel;
   levelRow_->setVisible(hasLevel);
   if (hasLevel) {
@@ -180,12 +212,21 @@ void CompressPanel::submit() {
     stem = defaultStem_;
   }
   const int level = f->maxLevel > f->minLevel ? level_->value() : f->defLevel;
+  const bool canEncrypt = formatId_ == QLatin1String("zip") || formatId_ == QLatin1String("7z");
+  const QString password = canEncrypt ? pass_->text() : QString();
+  if (!password.isEmpty() && password != pass2_->text()) { // a typo would lock the archive for good
+    pass2_->setStyleSheet(QStringLiteral("border:1px solid #E06C75;"));
+    pass2_->setFocus();
+    return;
+  }
   QSettings s;
   s.setValue(QStringLiteral("archive/format"), formatId_);
   if (f->maxLevel > f->minLevel) {
     s.setValue(QStringLiteral("archive/level/") + formatId_, level);
   }
-  emit requested(stem, formatId_, level);
+  emit requested(stem, formatId_, level, password);
+  pass_->clear();
+  pass2_->clear();
   dismiss();
 }
 

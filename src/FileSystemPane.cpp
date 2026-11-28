@@ -56,6 +56,7 @@
 #include <QShowEvent>
 #include "Archive.hpp"
 #include "CompressPanel.hpp"
+#include "ArchiveView.hpp"
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
@@ -519,6 +520,22 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   connect(results_, &QAbstractItemView::activated, this, [this](const QModelIndex &i) { openResult(i, false); });
   stack_->addWidget(results_);
 
+  // An archive shown as a folder (page 3). The pane keeps the virtual path "<archive>/<path inside>".
+  archive_ = new ArchiveView;
+  stack_->addWidget(archive_);
+  connect(archive_, &ArchiveView::navigated, this, [this](const QString &vp) {
+    path_ = vp;
+    crumbs_->setPath(vp);
+    emit pathChanged(vp);
+  });
+  connect(archive_, &ArchiveView::upRequested, this, [this] { goUp(); });
+  connect(archive_, &ArchiveView::openFile, this, [this](const QString &inner) {
+    emit archiveAction(QStringLiteral("open-entry"), QStringList{archive_->archive()}, inner);
+  });
+  connect(archive_, &ArchiveView::contextMenu, this, &FileSystemPane::showArchiveMenu);
+  connect(archive_, &ArchiveView::summary, this, &FileSystemPane::summaryChanged);
+  connect(archive_, &ArchiveView::focused, this, [this] { emit activated(this); });
+
   crumbs_ = new BreadcrumbBar;
   connect(crumbs_, &BreadcrumbBar::pathActivated, this, &FileSystemPane::setPath);
   connect(crumbs_, &BreadcrumbBar::editFinished, this, &FileSystemPane::focusView);
@@ -632,8 +649,16 @@ QString FileSystemPane::restoreTargetFor(const QString &newPath, const QString &
 }
 
 void FileSystemPane::setPath(const QString &dir) {
+  mango::archive::Split sp;
+  if (mango::archive::splitVirtual(dir, &sp)) { // a path inside an archive (or the archive file itself)
+    openArchive(sp.archive, sp.inner);
+    return;
+  }
   if (!QFileInfo(dir).isDir()) {
     return;
+  }
+  if (inArchive()) {
+    leaveArchive(); // a normal folder: back to the file list (path_ still holds the archive path: it selects the archive)
   }
   const QString newPath = QDir::cleanPath(dir);
   const QString oldPath = path_;
@@ -744,6 +769,9 @@ void FileSystemPane::scanDirSizes() {
 
 // Status line: number of items and the total size of the selected files (or the search summary).
 void FileSystemPane::updateSummary() {
+  if (inArchive()) { // the status line belongs to the archive view
+    return;
+  }
   if (searchActive_) {
     summary_ = searchSummary_;
     emit summaryChanged(summary_);
@@ -770,6 +798,12 @@ void FileSystemPane::updateSummary() {
 }
 
 void FileSystemPane::goUp() {
+  if (inArchive()) { // up inside the archive; at its root: to the folder that contains it
+    if (!archive_->goUp()) {
+      setPath(QFileInfo(archive_->archive()).absolutePath());
+    }
+    return;
+  }
   // The root of an opened archive: "up" returns to the folder that contains the archive.
   const QString src = mango::archive::sourceOf(path_);
   if (!src.isEmpty()) {
@@ -779,9 +813,15 @@ void FileSystemPane::goUp() {
   setPath(QFileInfo(path_).dir().absolutePath());
 }
 
-QString FileSystemPane::currentFile() const { return pathAt(view()->currentIndex()); }
+QString FileSystemPane::currentFile() const {
+  if (inArchive()) { // the hidden file list must not be acted on
+    return {};
+  } return pathAt(view()->currentIndex()); }
 
 QStringList FileSystemPane::selectedPaths() const {
+  if (inArchive()) { // copy, cut and delete do not touch an archive
+    return {};
+  }
   QStringList out;
   const QModelIndexList sel = view()->selectionModel()->selectedIndexes();
   for (const QModelIndex &i : sel) {
@@ -927,7 +967,7 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
     setPath(path);
   } else if (mango::archive::isArchive(path) &&
              QSettings().value(QStringLiteral("archives/openInside"), true).toBool()) {
-    emit archiveAction(QStringLiteral("browse"), QStringList{path}, QStringLiteral("here"));
+    setPath(path); // the archive opens as a folder
              } else {
                QDesktopServices::openUrl(QUrl::fromLocalFile(path));
              }
@@ -941,7 +981,9 @@ void FileSystemPane::setCompact(bool on) {
 void FileSystemPane::setGridMode(bool on) {
   gridMode_ = on;
   if (!searchActive_) {
-    stack_->setCurrentIndex(on ? 1 : 0);
+    if (!inArchive()) {
+      stack_->setCurrentIndex(on ? 1 : 0);
+    }
   }
   summaryTimer_->start();
 }
@@ -980,9 +1022,13 @@ void FileSystemPane::runBackground() {
     scanDirSizes();
   }
 }
-
-void FileSystemPane::focusView() { view()->setFocus(); }
-
+void FileSystemPane::focusView() {
+  if (inArchive()) {
+    archive_->view()->setFocus();
+    return;
+  }
+  view()->setFocus();
+}
 void FileSystemPane::sendKey(int key) {
   QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
   QCoreApplication::sendEvent(view(), &press);
@@ -1123,6 +1169,9 @@ bool FileSystemPane::handleBandEvent(QEvent *e) {
 void FileSystemPane::startFilter() { startSearch(); }
 
 void FileSystemPane::startSearch() {
+  if (inArchive()) {
+    return;
+  }
   const QString folder = QFileInfo(path_).fileName().isEmpty() ? path_ : QFileInfo(path_).fileName();
   filter_->setPlaceholderText(tr("Search in %1").arg(folder));
   filter_->show();
@@ -1550,4 +1599,91 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     break;
   }
   return false;
+}
+
+  // ---------- An archive as a folder ----------
+
+bool FileSystemPane::inArchive() const { return archive_ != nullptr && archive_->active(); }
+
+void FileSystemPane::openArchive(const QString &archive, const QString &inner) {
+  closeSearch(false);
+  if (inArchive() && archive_->archive() == archive && archive_->ready()) { // the same archive: just move inside
+    archive_->enter(inner);
+    return;
+  }
+  archive_->open(archive, inner);
+  path_ = archive_->virtualPath();
+  crumbs_->setPath(path_);
+  stack_->setCurrentIndex(3);
+  emit pathChanged(path_);
+  emit archiveAction(QStringLiteral("list"), QStringList{archive}, QString::number(reinterpret_cast<quintptr>(this)));
+  QTimer::singleShot(0, this, [this] {
+    if (inArchive()) {
+      archive_->view()->setFocus();
+    }
+  });
+}
+
+void FileSystemPane::leaveArchive() {
+  archive_->clear();
+  stack_->setCurrentIndex(gridMode_ ? 1 : 0);
+}
+
+void FileSystemPane::setArchiveEntries(const QString &archive, const QList<mango::archive::Entry> &entries,
+                                       const QString &error) {
+  if (inArchive() && archive_->archive() == archive) {
+    archive_->setEntries(entries, error);
+  }
+}
+
+void FileSystemPane::showArchiveMenu(const QPoint &global) {
+  using namespace mango::theme;
+  QMenu menu(this);
+  menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+  menu.setAttribute(Qt::WA_TranslucentBackground);
+  menu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+                                    "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
+                                    "QMenu::item:selected{background:%2;}"
+                                    "QMenu::item:disabled{color:%4;}"
+                                    "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
+                         .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+  const QString archive = archive_->archive();
+  const QStringList sel = archive_->selectedInner();
+  const QString here = QFileInfo(archive).absolutePath();
+  const QString stem = mango::archive::baseName(QFileInfo(archive).fileName());
+  if (!sel.isEmpty()) {
+    if (sel.size() == 1 && !archive_->selectedIsDir()) {
+      menu.addAction(tr("Open"), this, [this, archive, sel] {
+        emit archiveAction(QStringLiteral("open-entry"), QStringList{archive}, sel.first());
+      });
+    }
+    menu.addAction(tr("Extract selected to…"), this, [this, archive, sel, here] {
+      const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract to…"), here, QFileDialog::ShowDirsOnly);
+      if (!dest.isEmpty()) {
+        emit archiveAction(QStringLiteral("extract-entries"), QStringList{archive, QDir::cleanPath(dest)} + sel,
+                           QString());
+      }
+    });
+    menu.addAction(tr("Extract selected here"), this, [this, archive, sel, here] {
+      emit archiveAction(QStringLiteral("extract-entries"), QStringList{archive, here} + sel, QString());
+    });
+    menu.addSeparator();
+  }
+  menu.addAction(tr("Extract all to \"%1/\"").arg(stem), this, [this, archive] {
+    emit archiveAction(QStringLiteral("extract-folder"), QStringList{archive}, QString());
+  });
+  menu.addAction(tr("Extract all to…"), this, [this, archive] { extractTo(QStringList{archive}); });
+  const QList<mango::apps::App> apps = mango::apps::appsForMime(QMimeDatabase().mimeTypeForFile(archive).name());
+  int shown = 0;
+  for (const mango::apps::App &app : apps) { // e.g. PeaZip, Ark, File Roller
+    if (app.archiver && ++shown <= 3) {
+      if (shown == 1) {
+        menu.addSeparator();
+      }
+      menu.addAction(tr("Open in %1").arg(app.name), this, [app, archive] {
+        mango::apps::launch(app, QStringList{archive});
+      });
+    }
+  }
+  menu.exec(global);
 }
