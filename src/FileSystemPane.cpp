@@ -804,12 +804,6 @@ void FileSystemPane::goUp() {
     }
     return;
   }
-  // The root of an opened archive: "up" returns to the folder that contains the archive.
-  const QString src = mango::archive::sourceOf(path_);
-  if (!src.isEmpty()) {
-    revealPath(src);
-    return;
-  }
   setPath(QFileInfo(path_).dir().absolutePath());
 }
 
@@ -1371,7 +1365,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Paste"), QStringLiteral("Ctrl+V"), canPaste, [this] { emit pasteRequested(); });
     add(menu, tr("Copy to…"), QString(), true, [this] { transferTo(false); });
     add(menu, tr("Move to…"), QString(), true, [this] { transferTo(true); });
-        // Archives: extract / browse when everything selected is an archive, compress always.
+        // Archives: extract when everything selected is an archive, compress always.
     QMenu *am = menu.addMenu(tr("Archive"));
     styleMenu(*am);
     bool allArchives = true;

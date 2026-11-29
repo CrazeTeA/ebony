@@ -83,7 +83,8 @@ public:
   // Drag and Drop: files were dropped on the pane or on a folder inside it.
   // action is a Qt::DropAction (Copy / Move / Link) chosen by the keyboard modifiers.
   void dropRequested(const QStringList &paths, const QString &destDir, int action);
-  // Archives: action = "browse", "extract-folder", "extract-here", "extract-to" (arg = folder),
+  // Archives: action = "list" (arg = pane id), "open-entry" (arg = path inside), "extract-entries",
+  // "extract-folder", "extract-here", "extract-to" (arg = folder),
   // "compress" (arg = format id, empty = ask in a card).
   void archiveAction(const QString &action, const QStringList &paths, const QString &arg);
 

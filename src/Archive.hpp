@@ -37,8 +37,6 @@ QString baseName(const QString &fileName);     // "photos.tar.gz" -> "photos"
 QString defaultStem(const QStringList &paths); // a good name for a new archive of these items
 const QList<Format> &formats();                // only the formats whose tools are installed
 const Format *formatById(const QString &id);
-// If dir is the root of an archive opened by ArchiveManager::browse, the archive it came from; otherwise "".
-QString sourceOf(const QString &dir);
 // "/home/u/Downloads/a.7z/docs/x" -> archive "/home/u/Downloads/a.7z", inner "docs/x".
 // The path of the archive file itself gives an empty inner.
 bool splitVirtual(const QString &path, Split *out);
@@ -58,8 +56,6 @@ public:
   void openEntry(const QString &archive, const QString &inner);
   // The listing of an archive without extracting it; the answer is listed(). tag is returned as is.
   void list(const QString &archive, qulonglong tag);
-  // Extracts to a temporary folder (cached) and emits browseReady(folder, tag).
-  void browse(const QString &archive, qulonglong tag = 0);
   // password (zip and 7z only): the archive is encrypted with AES-256.
   void compress(const QStringList &paths, const QString &outDir, const QString &stem, const QString &formatId,
                 int level, const QByteArray &password = {});
@@ -69,7 +65,6 @@ public:
 
 signals:
   void done(const QString &text, bool ok); // only problems found before a job is queued
-  void browseReady(const QString &folder, qulonglong tag);
   void passwordRequested(int token, const QString &archiveName, bool wrong);
   void listed(const QString &archive, const QList<mango::archive::Entry> &entries, const QString &error,
               qulonglong tag);

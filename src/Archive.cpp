@@ -124,23 +124,6 @@ const Format *formatById(const QString &id) {
   return nullptr;
 }
 
-QString sourceOf(const QString &dir) {
-  const QString root = cacheRoot() + QLatin1Char('/');
-  if (!dir.startsWith(root)) {
-    return {};
-  }
-  const QStringList parts = dir.mid(root.size()).split(QLatin1Char('/'), Qt::SkipEmptyParts);
-  if (parts.size() != 2) { // <key>/<archive name>: the root of an opened archive
-    return {};
-  }
-  QFile f(root + parts.first() + QStringLiteral("/.source"));
-  if (!f.open(QIODevice::ReadOnly)) {
-    return {};
-  }
-  const QString src = QString::fromUtf8(f.readAll());
-  return QFileInfo::exists(src) ? src : QString();
-}
-
   bool splitVirtual(const QString &path, Split *out) {
   const QString clean = QDir::cleanPath(path);
   if (!clean.startsWith(QLatin1Char('/'))) {
@@ -288,54 +271,6 @@ void ArchiveManager::extract(const QStringList &archives, const QString &destDir
   }
 }
 
-void ArchiveManager::browse(const QString &archive, qulonglong tag) {
-  if (!pruned_) { // temporary copies older than 3 days are removed
-    pruned_ = true;
-    const QDateTime limit = QDateTime::currentDateTime().addDays(-3);
-    const QFileInfoList old = QDir(cacheRoot()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const QFileInfo &d : old) {
-      const QFileInfo marker(d.absoluteFilePath() + QStringLiteral("/.complete"));
-      if ((marker.exists() ? marker.lastModified() : d.lastModified()) < limit) {
-        QDir(d.absoluteFilePath()).removeRecursively();
-      }
-    }
-  }
-  const QFileInfo fi(archive);
-  const QByteArray id = (archive + QLatin1Char('|') + QString::number(fi.size()) + QLatin1Char('|') +
-                         QString::number(fi.lastModified().toSecsSinceEpoch()))
-                            .toUtf8();
-  const QString key = QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha1).toHex().left(12));
-  const QString root = cacheRoot() + QLatin1Char('/') + key;
-  const QString dir = root + QLatin1Char('/') + fi.fileName(); // the tab shows the archive name
-  const QString marker = root + QStringLiteral("/.complete");
-  if (QFileInfo::exists(marker)) { // extracted before: open at once
-    QFile(marker).setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
-    emit browseReady(dir, tag);
-    return;
-  }
-  Extraction r;
-  r.archive = archive;
-  r.target = dir;
-  r.fresh = true;
-  r.silent = true; // the result is the opened folder, not a message
-  r.after = [this, marker, root, archive, dir, tag](bool ok) {
-    if (!ok) {
-      QDir(root).removeRecursively();
-      return;
-    }
-    QFile src(root + QStringLiteral("/.source")); // goUp() at the root of the archive returns to its folder
-    if (src.open(QIODevice::WriteOnly)) {
-      src.write(archive.toUtf8());
-      src.close();
-    }
-    QFile f(marker);
-    if (f.open(QIODevice::WriteOnly)) {
-      f.close();
-    }
-    emit browseReady(dir, tag);
-  };
-  runExtraction(r, {});
-}
 
 void ArchiveManager::compress(const QStringList &paths, const QString &outDir, const QString &stem,
                               const QString &formatId, int level, const QByteArray &password) {
@@ -584,6 +519,17 @@ void ArchiveManager::extractEntries(const QString &archive, const QString &destD
 }
 
 void ArchiveManager::openEntry(const QString &archive, const QString &inner) {
+  if (!pruned_) { // temporary copies older than 3 days are removed (once per run)
+    pruned_ = true;
+    const QDateTime limit = QDateTime::currentDateTime().addDays(-3);
+    const QFileInfoList old = QDir(cacheRoot()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &d : old) {
+      const QFileInfo marker(d.absoluteFilePath() + QStringLiteral("/.done"));
+      if ((marker.exists() ? marker.lastModified() : d.lastModified()) < limit) {
+        QDir(d.absoluteFilePath()).removeRecursively();
+      }
+    }
+  }
   const QFileInfo fi(archive);
   const QByteArray id = (archive + QLatin1Char('|') + inner + QLatin1Char('|') + QString::number(fi.size()) +
                          QLatin1Char('|') + QString::number(fi.lastModified().toSecsSinceEpoch()))
@@ -593,6 +539,7 @@ void ArchiveManager::openEntry(const QString &archive, const QString &inner) {
   const QString file = root + QLatin1Char('/') + inner;
   const QString marker = root + QStringLiteral("/.done");
   if (QFileInfo::exists(marker) && QFileInfo::exists(file)) {
+    QFile(marker).setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
     emit entryReady(file);
     return;
   }

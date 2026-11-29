@@ -404,27 +404,11 @@ MainWindow::MainWindow() {
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
 
-  // Archives (extract, browse, compress) go through the operation queue: progress, pause and cancel
-  // are in its panel. The manager only reports what it found before queuing and the opened folder.
+  // Archives (extract, compress) go through the operation queue: progress, pause and cancel are in its
+  // panel. The manager only reports what it found before queuing, listings and files opened from archives.
   archives_ = new ArchiveManager(queue_, this);
   connect(archives_, &ArchiveManager::done, this,
           [this](const QString &t, bool ok) { banner_->showInfo(t, ok ? 3500 : 8000); });
-  connect(archives_, &ArchiveManager::browseReady, this, [this](const QString &dir, qulonglong tag) {
-    FileSystemPane *target = nullptr;
-    for (FileSystemPane *p : allPanes()) {
-      if (tag != 0 && reinterpret_cast<quintptr>(p) == static_cast<quintptr>(tag)) {
-        target = p; // the pane that asked (it may be gone by now)
-      }
-    }
-    if (target != nullptr) {
-      target->setPath(dir);
-      target->focusView();
-    } else {
-      TabbedPane *a = areaOf(active_);
-      (a != nullptr ? a : areaL_)->addTab(dir);
-    }
-    banner_->showInfo(tr("Viewing a temporary copy: changes are not saved to the archive"), 5000);
-  });
   connect(archives_, &ArchiveManager::passwordRequested, this,
           [this](int token, const QString &name, bool wrong) {
             delete findChild<PasswordPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
@@ -1042,12 +1026,7 @@ void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, co
     }
   } else if (action == QLatin1String("open-entry")) {
     archives_->openEntry(paths.first(), arg);
-  } else if (action == QLatin1String("browse")) {
-    // arg == "here": open in the pane that asked; otherwise in a new tab.
-    const qulonglong tag =
-        arg == QLatin1String("here") ? static_cast<qulonglong>(reinterpret_cast<quintptr>(pane)) : 0;
-    archives_->browse(paths.first(), tag);
-  } else if (action == QLatin1String("extract-folder")) {
+  }  else if (action == QLatin1String("extract-folder")) {
     archives_->extract(paths, dir, true);
   } else if (action == QLatin1String("extract-here")) {
     archives_->extract(paths, dir, false);
