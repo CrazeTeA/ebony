@@ -72,7 +72,6 @@ struct Theme {
 
   static Theme ebony();
   static Theme ivory();
-  static Theme nothing();
 };
 
 // Загружает темы, применяет выбранную без перезапуска и следит за папкой тем.

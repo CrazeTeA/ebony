@@ -5,8 +5,8 @@ file up automatically and re-applies it as soon as you save it, no restart neede
 `Ctrl+Shift+L` (the `toggleTheme` action in `[keys]`), by clicking the theme name in the bottom-right
 corner, or from the command palette (`Ctrl+K`, "Theme: ..."). The chosen theme is remembered.
 
-Built-in themes: **Ebony** (dark), **Ivory** (light), **Nothing** (black, white and red).
-On first launch the themes folder is created with a working example, `Example.ebtheme`.
+Built-in themes: **Ebony** (dark) and **Ivory** (light). On first launch the themes folder gets a ready
+theme, `Nothing.ebtheme` (black, white and red): it lists every key, so use it as a template.
 
 ## Minimal theme
 
@@ -15,7 +15,7 @@ Every key is optional. Anything you leave out is taken from the base theme (`bas
 ```ini
 [meta]
 name = My Theme
-base = ebony
+| `base` | `ebony` or `ivory`: where to take everything you did not set. |
 
 [colors]
 accent = #FF9E64
@@ -126,30 +126,26 @@ Object names (`objectName`) of the key widgets, for selectors like `QFrame#Surfa
 
 ## Examples
 
-### The Nothing theme as a file
+### A variant of the Nothing example
 
 ```ini
 [meta]
-name   = Nothing Copy
-base   = nothing
+name = Nothing Soft
+base = ebony
 
 [colors]
-accent = #FF3B30          ; a slightly lighter red
+bg       = #000000
+surface  = #000000
+accent   = #FF3B30          ; a slightly lighter red
 
-[fonts]
-ui      = Lettera Mono, Space Mono, monospace
-display = NDot 57, Space Mono
-size    = 12
+[metrics]
+radius = 0
+
+[widget.progress]
+shape = dots
 
 [widget.reveal]
-style = wipe              ; a wipe instead of dots
-
-[widget.close]
-style = cross             ; a plain cross instead of dots
-
-[qss]
-QFrame#Surface[active="true"] { border:1px solid @accent; }
-QPushButton { border-radius:0; }
+style = wipe                ; a wipe instead of dots
 ```
 
 ### A light theme based on Ivory

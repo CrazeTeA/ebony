@@ -84,64 +84,74 @@ QString expandQss(QString qss, const Theme &t) {
   return qss;
 }
 
-// Пример темы: создаётся при первом запуске в ~/.config/ebony/themes/Example.ebtheme.
-// Подробное описание формата: docs/THEMES.md.
+// The example theme: created on first launch as ~/.config/ebony/themes/Nothing.ebtheme.
+// It lists every key, so it doubles as a template. The full guide is docs/THEMES.md.
 QString exampleTheme() {
-  return QStringLiteral(R"(# Ebony theme file. Full guide: docs/THEMES.md in the repository.
-# Put *.ebtheme files into ~/.config/ebony/themes/ - changes are applied live.
-# Lines starting with # or ; are comments. Colors: #RRGGBB. Every key is optional.
+  return QStringLiteral(R"EBTHEME(# Nothing - the example theme of Ebony: black, white and red, sharp corners, dotted widgets.
+# Copy this file, change [meta] name and edit what you like: changes are applied as soon as you save.
+# Full guide: docs/THEMES.md in the repository. Every key is optional and has a default.
+# Lines starting with # or ; are comments. Colors: #RRGGBB or a Qt color name.
 
 [meta]
-name   = Nord Example
-author = You
-base   = ebony      # ebony | ivory | nothing: values you do not set are taken from it
+name   = Nothing
+author = Ebony
+base   = ebony      # ebony | ivory: what you do not set is taken from it
 dark   = true       # true = dark syntax colors, false = light
 
 [colors]
-bg       = #2E3440
-surface  = #3B4252
-elevated = #434C5E
-border   = #4C566A
-text     = #ECEFF4
-textDim  = #9AA5B8
-accent   = #88C0D0
+bg       = #000000  # window background
+surface  = #000000  # panels: here they differ from the window only by a border
+elevated = #141414  # menus, inputs, the selected row, cards
+border   = #3A3A3A
+text     = #FFFFFF
+textDim  = #8C8C8C  # sizes, dates, captions
+accent   = #D71921  # the Nothing red: active panel, selection, folders, progress
 
 [metrics]
-radius      = 12    # 0 = sharp corners
-radiusSmall = 8
-rowHeight   = 32
+radius      = 0     # 0 = sharp corners (0-24)
+radiusSmall = 0     # rows, inputs, buttons
+rowHeight   = 32    # 22-48
 
 [fonts]
-# ui      = Space Mono, JetBrains Mono, monospace   # first installed family wins
-# display = NDot 57, Space Mono                      # big labels (percent, titles)
-# size    = 13                                       # pixels
+ui      = Lettera Mono, Space Mono, JetBrains Mono, DejaVu Sans Mono, monospace  # the first installed family wins
+display = NDot 57, Ndot57, Nothing Dot, Space Mono, DejaVu Sans Mono            # big labels (percent, titles)
+size    = 12        # pixels (9-20)
 
 [syntax]
-keyword  = #81A1C1
-type     = #8FBCBB
-string   = #A3BE8C
-number   = #B48EAD
-comment  = #616E88
-function = #88C0D0
-preproc  = #D08770
-heading  = #88C0D0
-variable = #EBCB8B
+keyword  = #D71921
+type     = #FFFFFF
+string   = #BDBDBD
+number   = #FFFFFF
+comment  = #6B6B6B
+function = #F2F2F2
+preproc  = #FF4B52
+heading  = #FFFFFF
+variable = #BDBDBD
 
 # Parameters of custom-drawn widgets: [widget.<name>] sections.
-[widget.reveal]
-# style = circle | dots | wipe      theme-switch animation
 [widget.progress]
-# shape = bar | dots                copy progress bar
-[widget.row]
-# selection = bar | fill | dot      selected row marker
-[widget.icons]
-# style = color | mono              file icons
+shape   = dots      # bar | dots
+dotSize = 4         # px
+dotGap  = 3
 
-# Extra Qt style sheet (everything below until the next [section] is QSS).
+[widget.row]
+selection = dot     # bar | fill | dot
+hover     = outline # fill | outline
+
+[widget.icons]
+style = mono        # color | mono
+
+[widget.reveal]
+style = dots        # circle | dots | wipe: the theme-switch animation
+
+[widget.close]
+# style = cross | dots. By default it follows [widget.progress] shape: dotted progress gives a cross of dots.
+
+# Extra Qt Style Sheet: everything below until the next [section] is read verbatim.
 # Variables: @bg @surface @elevated @border @text @textDim @accent @radius @radiusSmall @rowHeight @fontSize
 [qss]
 QFrame#Surface[active="true"] { border:1px solid @accent; }
-)");
+)EBTHEME");
 }
 
 // Читает .ebtheme. Недостающие значения берутся из встроенной темы (поле base или по dark).
@@ -189,15 +199,11 @@ bool loadThemeFile(const QString &path, Theme &out, QString *error) {
 
   const QString base = kv.value(QStringLiteral("meta.base")).toLower();
   const bool dark = toBool(kv.value(QStringLiteral("meta.dark")), base != QLatin1String("ivory"));
-  Theme t = (base == QLatin1String("ivory"))     ? Theme::ivory()
-            : (base == QLatin1String("ebony"))   ? Theme::ebony()
-            : (base == QLatin1String("nothing")) ? Theme::nothing()
-            : dark                               ? Theme::ebony()
-                                                 : Theme::ivory();
+  Theme t = (base == QLatin1String("ivory")) ? Theme::ivory()
+          : dark                           ? Theme::ebony()
+                                           : Theme::ivory(); // "nothing" (old files) reads as ebony
   t.dark = dark;
-  if (base.isEmpty() || base == QLatin1String("ebony") || base == QLatin1String("ivory")) {
-    t.syntax = dark ? SyntaxPalette::dark() : SyntaxPalette::light();
-  }
+  t.syntax = dark ? SyntaxPalette::dark() : SyntaxPalette::light();
   t.file = path;
   t.name = kv.value(QStringLiteral("meta.name"));
   if (t.name.isEmpty()) {
@@ -332,44 +338,6 @@ Theme Theme::ivory() {
   return t;
 }
 
-// Nothing: чёрный, белый, красный. Острые углы, моноширинные и «точечные» шрифты, плоские панели,
-// выделенные тонкой рамкой. Облик виджетов задаётся параметрами [widget.*] (props): точечная полоса
-// копирования, контурные иконки, точка-маркер выделения, анимация смены темы из точек.
-Theme Theme::nothing() {
-  Theme t;
-  t.name = QStringLiteral("Nothing");
-  t.author = QStringLiteral("Ebony");
-  t.dark = true;
-  t.bg = QColor(0x00, 0x00, 0x00);
-  t.surface = QColor(0x00, 0x00, 0x00); // панели отличаются только рамкой
-  t.elevated = QColor(0x14, 0x14, 0x14);
-  t.border = QColor(0x3A, 0x3A, 0x3A);
-  t.text = QColor(0xFF, 0xFF, 0xFF);
-  t.textDim = QColor(0x8C, 0x8C, 0x8C);
-  t.accent = QColor(0xD7, 0x19, 0x21); // красный Nothing
-  t.radius = 0;
-  t.radiusSmall = 0;
-  t.rowHeight = 32;
-  t.fontSize = 12;
-  t.fontUi = {QStringLiteral("Lettera Mono"), QStringLiteral("Space Mono"), QStringLiteral("JetBrains Mono"),
-              QStringLiteral("DejaVu Sans Mono"), QStringLiteral("monospace")};
-  t.fontDisplay = {QStringLiteral("NDot 57"), QStringLiteral("Ndot57"), QStringLiteral("Nothing Dot"),
-                   QStringLiteral("Space Mono"), QStringLiteral("DejaVu Sans Mono")};
-  t.props = QHash<QString, QString>{
-      {QStringLiteral("progress.shape"), QStringLiteral("dots")},
-      {QStringLiteral("progress.dotsize"), QStringLiteral("4")},
-      {QStringLiteral("progress.dotgap"), QStringLiteral("3")},
-      {QStringLiteral("icons.style"), QStringLiteral("mono")},
-      {QStringLiteral("row.selection"), QStringLiteral("dot")},
-      {QStringLiteral("row.hover"), QStringLiteral("outline")},
-      {QStringLiteral("reveal.style"), QStringLiteral("dots")},
-  };
-  t.syntax = SyntaxPalette{QColor(0xD7, 0x19, 0x21), QColor(0xFF, 0xFF, 0xFF), QColor(0xBD, 0xBD, 0xBD),
-                           QColor(0xFF, 0xFF, 0xFF), QColor(0x6B, 0x6B, 0x6B), QColor(0xF2, 0xF2, 0xF2),
-                           QColor(0xFF, 0x4B, 0x52), QColor(0xFF, 0xFF, 0xFF), QColor(0xBD, 0xBD, 0xBD)};
-  return t;
-}
-
 // ---------- ThemeManager ----------
 
 ThemeManager &ThemeManager::instance() {
@@ -378,7 +346,7 @@ ThemeManager &ThemeManager::instance() {
 }
 
 ThemeManager::ThemeManager() : QObject(nullptr), current_(Theme::ebony()) {
-  themes_ = {Theme::ebony(), Theme::ivory(), Theme::nothing()};
+  themes_ = {Theme::ebony(), Theme::ivory()};
 }
 
 QString ThemeManager::themesDir() const {
@@ -402,13 +370,35 @@ int ThemeManager::indexOf(const QString &name) const {
   return -1;
 }
 
-void ThemeManager::ensureExample() const {
+  // First launch (or the first launch after the update): Nothing.ebtheme is created once, and the old
+  // example with the Nord colors is removed if its name was not changed. A deleted example is not recreated.
+  void ThemeManager::ensureExample() const {
   const QDir d(themesDir());
-  if (d.exists()) {
-    return; // папку уже создавали: не плодим пример, если пользователь его удалил
+  const QString old = d.filePath(QStringLiteral("Example.ebtheme"));
+  if (QFileInfo::exists(old)) {
+    QFile f(old);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+      static const QRegularExpression nord(QStringLiteral("^name\\s*=\\s*Nord Example\\s*$"),
+                                           QRegularExpression::MultilineOption);
+      const bool isNord = nord.match(QString::fromUtf8(f.readAll())).hasMatch();
+      f.close();
+      if (isNord) {
+        f.remove();
+      }
+    }
   }
+  QSettings s;
+  constexpr int kExampleVersion = 2; // 1 = Example.ebtheme (Nord), 2 = Nothing.ebtheme
+  if (s.value(QStringLiteral("theme/exampleVersion"), 0).toInt() >= kExampleVersion) {
+    return;
+  }
+  s.setValue(QStringLiteral("theme/exampleVersion"), kExampleVersion);
   QDir().mkpath(d.absolutePath());
-  QFile f(d.filePath(QStringLiteral("Example.ebtheme")));
+  const QString path = d.filePath(QStringLiteral("Nothing.ebtheme"));
+  if (QFileInfo::exists(path)) {
+    return;
+  }
+  QFile f(path);
   if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
     f.write(exampleTheme().toUtf8());
   }
@@ -435,7 +425,7 @@ void ThemeManager::init() {
 }
 
 void ThemeManager::reload() {
-  QList<Theme> list{Theme::ebony(), Theme::ivory(), Theme::nothing()};
+  QList<Theme> list{Theme::ebony(), Theme::ivory()};
   const QDir dir(themesDir());
   const QStringList files = dir.entryList({QStringLiteral("*.ebtheme")}, QDir::Files, QDir::Name | QDir::IgnoreCase);
   for (const QString &fn : files) {
