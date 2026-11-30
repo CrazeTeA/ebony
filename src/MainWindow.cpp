@@ -446,7 +446,8 @@ MainWindow::MainWindow() {
   palette_ = new CommandPalette(this);
   setupCommands();
   plugins_ = new PluginManager(this, centralWidget(), palette_);
-  connect(plugins_, &PluginManager::message, this, [this](const QString &t) { banner_->showInfo(t, 3000); });
+  connect(plugins_, &PluginManager::message, this, [this](const QString &t, int ms) { banner_->showInfo(t, ms); });
+  plugins_->setContextProvider([this] { return mango::plugins::Context{active_->selectedPaths(), active_->path()}; });
   registerBookmarks();
   rebuildRecents();
   rebuildThemeCommands();

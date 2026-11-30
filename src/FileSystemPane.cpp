@@ -1439,6 +1439,10 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
     add(menu, tr("Properties"), QString(), true, [this, p = path_] { showProperties(QStringList{p}); });
   }
+  if (menuExtender) { // plugins: items for the selected files or for the empty space of the folder
+    const bool onItem = view()->indexAt(viewportPos).isValid();
+    menuExtender(menu, onItem ? selectedPaths() : QStringList(), path_);
+  }
   menu.exec(globalPos);
 }
 

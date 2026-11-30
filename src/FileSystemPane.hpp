@@ -11,6 +11,7 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <atomic>
+#include <functional>
 #include <memory>
 
 class QAbstractItemView;
@@ -28,6 +29,7 @@ class ResultModel;
 class ResultDelegate;
 class BandWidget;
 class ArchiveView;
+class QMenu;
 
 namespace mango::search {
 class Index;
@@ -61,6 +63,8 @@ public:
   void newFolder();
   void newFile(); // empty file with a unique name, then inline rename
   void selectAllItems();
+  // Plugins add items to the end of the context menu: (menu, selected paths, or none on empty space, current folder).
+  static inline std::function<void(QMenu &, const QStringList &, const QString &)> menuExtender;
   // The answer to archiveAction("list"): the contents of an archive opened as a folder.
   void setArchiveEntries(const QString &archive, const QList<mango::archive::Entry> &entries, const QString &error);
 

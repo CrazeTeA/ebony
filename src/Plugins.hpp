@@ -5,19 +5,44 @@
 #include <QPixmap>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
+#include <functional>
 
 class CommandPalette;
+class QMenu;
+class QShortcut;
 class QTimer;
 
 namespace mango::plugins {
 enum class Corner { TopLeft, TopRight, BottomLeft, BottomRight };
 
+// What a command works on: the selected paths of the active pane and its current folder.
+struct Context {
+  QStringList selection;
+  QString folder;
+};
+
+// One command of an action plugin: [command.<id>] in plugin.ini.
+struct Command {
+  QString id, title;
+  QStringList argv;    // "run" split into words; argv[0] is the program
+  QString programPath; // absolute path of "./script" inside the plugin folder, or ""
+  QString menu = QStringLiteral("none"); // none | selection | background | both
+  QString key;                           // shortcut (portable text) or ""
+  QString when;                          // "" | file | dir | ext:a,b
+  bool palette = true;
+  bool showOutput = false; // the last lines the command printed go to a banner
+  bool usesSelection = false;
+  int timeout = 300; // seconds
+};
+
 // plugin.ini of one plugin, already checked. error is empty if the plugin can be used.
 struct Manifest {
   QString id, name, version, author, description, type;
-  QString dir;   // canonical path of the plugin folder
+  QString dir; // canonical path of the plugin folder
   QString error;
+  // type = decoration
   QString image; // canonical path, inside dir
   int frames = 1;
   int columns = 0; // 0 = all frames in one row
@@ -26,10 +51,22 @@ struct Manifest {
   int margin = 12;
   double opacity = 1.0;
   Corner corner = Corner::BottomRight;
+  // type = action
+  QList<Command> commands;
+  QString fsRead = QStringLiteral("none");   // none | selection | folder
+  QString fsWrite = QStringLiteral("none");  // none | selection-folder | folder
+  bool network = false;
+
   bool ok() const { return error.isEmpty(); }
+  // What was approved by the user: a plugin that asks for something else must be approved again.
+  QString signature() const {
+    return fsRead + QLatin1Char('|') + fsWrite + QLatin1Char('|') + (network ? QStringLiteral("net") : QStringLiteral("nonet"));
+  }
 };
 
 Manifest loadManifest(const QString &dir);
+// "when" of a command against the selected paths: "" / file / dir / ext:png,jpg
+bool matchesWhen(const QString &when, const QStringList &selection);
 } // namespace mango::plugins
 
 // A picture or an animation in a corner of the window. It takes no input and runs no code of the plugin.
@@ -49,36 +86,49 @@ private:
 
   mango::plugins::Manifest m_;
   QWidget *anchor_;
-  QPixmap sheet_;  // the sprite sheet, already scaled to the size on the screen
-  QSize frame_;    // one frame on the screen
+  QPixmap sheet_; // the sprite sheet, already scaled to the size on the screen
+  QSize frame_;   // one frame on the screen
   int columns_ = 1;
   int index_ = 0;
   bool valid_ = false;
   QTimer *timer_ = nullptr;
 };
 
-// Finds the plugins, keeps the list of the enabled ones, shows the decorations and adds the palette commands.
+// Finds the plugins, keeps the list of the enabled ones, shows decorations, adds menu items, palette
+// commands and shortcuts of action plugins and runs their commands in a sandbox.
 class PluginManager : public QObject {
   Q_OBJECT
 public:
   PluginManager(QWidget *host, QWidget *anchor, CommandPalette *palette);
+  ~PluginManager() override;
   QString dir() const; // ~/.config/ebony/plugins
   const QList<mango::plugins::Manifest> &plugins() const { return list_; }
   bool isEnabled(const QString &id) const;
-  void setEnabled(const QString &id, bool on);
-  void reload(); // rescan the folder
+  void requestToggle(const QString &id); // an action plugin shows its permissions first
+  void reload();                          // rescan the folder
+  void setContextProvider(std::function<mango::plugins::Context()> f) { context_ = std::move(f); }
 
 signals:
-  void message(const QString &text);
+  void message(const QString &text, int ms = 3500);
 
 private:
+  bool isActive(const mango::plugins::Manifest &m) const;
+  void setEnabled(const QString &id, bool on);
+  bool confirmPermissions(const mango::plugins::Manifest &m);
   void ensureExample() const;
   void rebuildOverlays();
+  void rebuildShortcuts();
   void rebuildCommands();
+  void extendMenu(QMenu &menu, const QStringList &selection, const QString &folder);
+  void runById(const QString &pluginId, const QString &commandId, const mango::plugins::Context &ctx);
+  void runCommand(const mango::plugins::Manifest &m, const mango::plugins::Command &c,
+                  const mango::plugins::Context &ctx);
 
   QWidget *host_;
   QWidget *anchor_;
   CommandPalette *palette_;
   QList<mango::plugins::Manifest> list_;
   QHash<QString, DecorationOverlay *> overlays_;
+  QList<QShortcut *> shortcuts_;
+  std::function<mango::plugins::Context()> context_;
 };
