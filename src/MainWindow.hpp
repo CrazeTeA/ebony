@@ -16,6 +16,7 @@ class CommandPalette;
 class OperationQueue;
 class OperationsPanel;
 class Sidebar;
+class PluginManager;
 class PreviewPanel;
 class TabbedPane;
 class QPushButton;
@@ -112,6 +113,7 @@ private:
   OperationQueue *queue_ = nullptr;
   OperationsPanel *ops_ = nullptr;
   ArchiveManager *archives_ = nullptr; // extracting / compressing archives in the background
+  PluginManager *plugins_ = nullptr;   // plugins from ~/.config/ebony/plugins
   QPushButton *themeChip_ = nullptr;   // theme name in the bottom-right corner
   QTimer *drivesTimer_ = nullptr;
   QFutureWatcher<DriveList> drivesWatcher_;

@@ -27,6 +27,7 @@ add_executable(ebony
         src/Archive.cpp src/CompressPanel.cpp
         src/ArchiveView.cpp
         src/PasswordPanel.cpp
+        src/Plugins.cpp
         src/FileManagerService.cpp)
 
 target_compile_options(ebony PRIVATE
@@ -65,7 +66,7 @@ install(TARGETS ebony RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/ebony.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/ebony.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 install(FILES data/org.freedesktop.FileManager1.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
-install(FILES docs/THEMES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+install(FILES docs/THEMES.md docs/PLUGINS.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 # Search engine benchmark: cmake --build build-release --target searchbench
 add_executable(searchbench EXCLUDE_FROM_ALL tools/searchbench.cpp src/SearchEngine.cpp)

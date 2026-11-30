@@ -8,6 +8,7 @@
 #include "OperationQueue.hpp"
 #include "OperationsPanel.hpp"
 #include "PasswordPanel.hpp"
+#include "Plugins.hpp"
 #include "PreviewPanel.hpp"
 #include "Sidebar.hpp"
 #include "TabbedPane.hpp"
@@ -444,6 +445,8 @@ MainWindow::MainWindow() {
 
   palette_ = new CommandPalette(this);
   setupCommands();
+  plugins_ = new PluginManager(this, centralWidget(), palette_);
+  connect(plugins_, &PluginManager::message, this, [this](const QString &t) { banner_->showInfo(t, 3000); });
   registerBookmarks();
   rebuildRecents();
   rebuildThemeCommands();
