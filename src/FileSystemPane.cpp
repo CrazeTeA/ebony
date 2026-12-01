@@ -618,18 +618,27 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   tbLabel->setStyleSheet(QStringLiteral("color:%1;").arg(mango::theme::textDim.name()));
   restoreBtn_ = new QPushButton(tr("Restore"));
   deleteBtn_ = new QPushButton(tr("Delete permanently"));
-  emptyBtn_ = new QPushButton(tr("Empty trash"));
-  for (QPushButton *b : {restoreBtn_, deleteBtn_, emptyBtn_}) {
+  for (QPushButton *b : {restoreBtn_, deleteBtn_}) {
     b->setFocusPolicy(Qt::NoFocus); // the focus stays in the list
   }
-  connect(restoreBtn_, &QPushButton::clicked, this, [this] { emit restoreRequested(); });
-  connect(deleteBtn_, &QPushButton::clicked, this, [this] { emit deleteRequested(true); });
-  connect(emptyBtn_, &QPushButton::clicked, this, [this] { emit emptyTrashRequested(); });
+  // The buttons first make this pane the active one: in the dual mode the window acts on the active pane.
+  connect(restoreBtn_, &QPushButton::clicked, this, [this] {
+    emit activated(this);
+    emit restoreRequested();
+  });
+  // One button: the selected items go for good; with nothing selected the whole trash is emptied.
+  connect(deleteBtn_, &QPushButton::clicked, this, [this] {
+    emit activated(this);
+    if (view()->selectionModel()->hasSelection()) {
+      emit deleteRequested(true);
+    } else {
+      emit emptyTrashRequested();
+    }
+  });
   tb->addWidget(tbLabel);
   tb->addStretch(1);
   tb->addWidget(restoreBtn_);
   tb->addWidget(deleteBtn_);
-  tb->addWidget(emptyBtn_);
   trashBar_->hide();
   l->addWidget(trashBar_);
   l->addWidget(stack_, 1);
@@ -1828,8 +1837,9 @@ void FileSystemPane::updateTrashBar() {
   if (trashBar_ == nullptr || !inTrash()) {
     return;
   }
-  const bool any = !selectedPaths().isEmpty();
-  restoreBtn_->setEnabled(any);
-  deleteBtn_->setEnabled(any);
-  emptyBtn_->setEnabled(proxy_->rowCount(view()->rootIndex()) > 0);
+  const bool selected = view()->selectionModel()->hasSelection(); // a real selection, not just the current row
+  const bool notEmpty = proxy_->rowCount(view()->rootIndex()) > 0;
+  restoreBtn_->setEnabled(selected);
+  deleteBtn_->setText(selected ? tr("Delete permanently") : tr("Empty trash"));
+  deleteBtn_->setEnabled(selected || notEmpty);
 }

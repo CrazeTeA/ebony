@@ -188,8 +188,7 @@ private:
   ArchiveView *archive_ = nullptr; // page 3: an archive shown as a folder
   QWidget *trashBar_ = nullptr;    // buttons over the list while the trash is open
   QPushButton *restoreBtn_ = nullptr;
-  QPushButton *deleteBtn_ = nullptr;
-  QPushButton *emptyBtn_ = nullptr;
+  QPushButton *deleteBtn_ = nullptr; // "Delete permanently" for the selection, "Empty trash" with nothing selected
 
   friend class FileDelegate;
 };
