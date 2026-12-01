@@ -57,6 +57,8 @@
 #include "Archive.hpp"
 #include "CompressPanel.hpp"
 #include "ArchiveView.hpp"
+#include "FileOps.hpp"
+#include <QPushButton>
 #include <QAbstractFileIconProvider>
 #include <QDebug>
 #include <QElapsedTimer>
@@ -606,6 +608,30 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   l->setContentsMargins(4, 4, 4, 4);
   l->setSpacing(4);
   l->addLayout(top);
+
+  // The trash: the buttons for what a plain list cannot do. Shown only while the trash folder is open.
+  trashBar_ = new QWidget;
+  auto *tb = new QHBoxLayout(trashBar_);
+  tb->setContentsMargins(4, 0, 4, 0);
+  tb->setSpacing(6);
+  auto *tbLabel = new QLabel(tr("Trash"));
+  tbLabel->setStyleSheet(QStringLiteral("color:%1;").arg(mango::theme::textDim.name()));
+  restoreBtn_ = new QPushButton(tr("Restore"));
+  deleteBtn_ = new QPushButton(tr("Delete permanently"));
+  emptyBtn_ = new QPushButton(tr("Empty trash"));
+  for (QPushButton *b : {restoreBtn_, deleteBtn_, emptyBtn_}) {
+    b->setFocusPolicy(Qt::NoFocus); // the focus stays in the list
+  }
+  connect(restoreBtn_, &QPushButton::clicked, this, [this] { emit restoreRequested(); });
+  connect(deleteBtn_, &QPushButton::clicked, this, [this] { emit deleteRequested(true); });
+  connect(emptyBtn_, &QPushButton::clicked, this, [this] { emit emptyTrashRequested(); });
+  tb->addWidget(tbLabel);
+  tb->addStretch(1);
+  tb->addWidget(restoreBtn_);
+  tb->addWidget(deleteBtn_);
+  tb->addWidget(emptyBtn_);
+  trashBar_->hide();
+  l->addWidget(trashBar_);
   l->addWidget(stack_, 1);
   l->addWidget(filter_);
 
@@ -769,6 +795,7 @@ void FileSystemPane::setPath(const QString &dir) {
   tree_->setRootIndex(root);
   grid_->setRootIndex(root);
   crumbs_->setPath(path_);
+  trashBar_->setVisible(inTrash());
   git_.clear();
   gitDirty_ = true;
   bgTimer_->start();
@@ -869,6 +896,7 @@ void FileSystemPane::scanDirSizes() {
 
 // Status line: number of items and the total size of the selected files (or the search summary).
 void FileSystemPane::updateSummary() {
+  updateTrashBar();
   if (inArchive()) { // the status line belongs to the archive view
     return;
   }
@@ -1431,6 +1459,9 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     const bool multi = sel.size() > 1;
 
     add(menu, tr("Open"), tr("Enter"), true, [this, target, isDir] { activatePath(target, isDir); });
+    if (inTrash()) {
+      add(menu, tr("Restore"), QString(), true, [this] { emit restoreRequested(); });
+    }
 
     // Open with: the applications registered for the type of the clicked item (the default one first).
     QMenu *ow = menu.addMenu(tr("Open with"));
@@ -1498,7 +1529,9 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Rename"), QStringLiteral("F2"), !multi, [this] { renameCurrent(); });
     add(menu, tr("Copy path"), QString(), true, [copyPaths, sel] { copyPaths(sel); });
     menu.addSeparator();
-    add(menu, tr("Move to trash"), QStringLiteral("Del"), true, [this] { emit deleteRequested(false); });
+    if (!inTrash()) { // inside the trash "Delete" means "delete permanently"
+      add(menu, tr("Move to trash"), QStringLiteral("Del"), true, [this] { emit deleteRequested(false); });
+    }
     add(menu, tr("Delete permanently"), QStringLiteral("Shift+Del"), true, [this] { emit deleteRequested(true); });
     menu.addSeparator();
     QStringLiteral("Ctrl+I");
@@ -1709,6 +1742,7 @@ void FileSystemPane::openArchive(const QString &archive, const QString &inner) {
     archive_->enter(inner);
     return;
   }
+  trashBar_->hide();
   archive_->open(archive, inner);
   path_ = archive_->virtualPath();
   crumbs_->setPath(path_);
@@ -1784,4 +1818,18 @@ void FileSystemPane::showArchiveMenu(const QPoint &global) {
     }
   }
   menu.exec(global);
+}
+
+// ---------- The trash ----------
+
+bool FileSystemPane::inTrash() const { return mango::fileops::isTrashRoot(path_); }
+
+void FileSystemPane::updateTrashBar() {
+  if (trashBar_ == nullptr || !inTrash()) {
+    return;
+  }
+  const bool any = !selectedPaths().isEmpty();
+  restoreBtn_->setEnabled(any);
+  deleteBtn_->setEnabled(any);
+  emptyBtn_->setEnabled(proxy_->rowCount(view()->rootIndex()) > 0);
 }

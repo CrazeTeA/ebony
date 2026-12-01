@@ -18,4 +18,11 @@ namespace mango::fileops {
 
   OpResult moveToTrash(const QStringList &paths);
   OpResult removePermanently(const QStringList &paths);
+
+  // The trash (freedesktop.org Trash specification): $XDG_DATA_HOME/Trash/{files,info}
+  QString trashDir();
+  bool isTrashRoot(const QString &path); // the "files" folder of the trash itself
+  OpResult restoreFromTrash(const QStringList &paths);
+  OpResult deleteFromTrash(const QStringList &paths);
+  OpResult emptyTrash();
 } // namespace mango::fileops

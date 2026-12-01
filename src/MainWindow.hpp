@@ -93,6 +93,8 @@ private:
   void pasteClipboard();
   void pasteAsSymlinks();
   void deleteSelection(bool permanent);
+  void restoreFromTrash();
+  void emptyTrash();
   void handleDrop(const QStringList &paths, const QString &destDir, int action); // Drag and Drop
   void runInstant(const QString &busyText, const QString &doneText,
                   std::function<mango::fileops::OpResult()> job);

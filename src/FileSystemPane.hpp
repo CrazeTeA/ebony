@@ -30,6 +30,7 @@ class ResultDelegate;
 class BandWidget;
 class ArchiveView;
 class QMenu;
+class QPushButton;
 
 namespace mango::search {
 class Index;
@@ -78,6 +79,8 @@ public:
   void pasteRequested();
   void pasteLinksRequested();
   void deleteRequested(bool permanent);
+  void restoreRequested();    // trash: put the selected items back
+  void emptyTrashRequested(); // trash: delete everything
   // From the context menu:
   void openInNewTabRequested(const QString &dir);
   void openInOtherPaneRequested(const QString &dir);
@@ -118,6 +121,8 @@ private:
   void chooseApplication(const QStringList &paths);
   void extractTo(const QStringList &archives);
   void activatePath(const QString &path, bool isDir); // Enter / double click / "Open"
+  bool inTrash() const;                                // the folder is the trash itself
+  void updateTrashBar();
   // An archive as a folder (page 3 of the stack)
   bool inArchive() const;
   void openArchive(const QString &archive, const QString &inner);
@@ -181,6 +186,10 @@ private:
   QString searchSummary_;
 
   ArchiveView *archive_ = nullptr; // page 3: an archive shown as a folder
+  QWidget *trashBar_ = nullptr;    // buttons over the list while the trash is open
+  QPushButton *restoreBtn_ = nullptr;
+  QPushButton *deleteBtn_ = nullptr;
+  QPushButton *emptyBtn_ = nullptr;
 
   friend class FileDelegate;
 };

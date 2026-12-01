@@ -2,6 +2,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUrl>
 #include <filesystem>
 #include <string>
 #include <system_error>
@@ -122,6 +125,195 @@ OpResult removePermanently(const QStringList &paths) {
     } else {
       ++r.ok;
     }
+  }
+  return r;
+}
+// ---------- The trash ----------
+
+QString trashDir() {
+  return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Trash");
+}
+
+bool isTrashRoot(const QString &path) {
+  return QDir::cleanPath(path) == QDir::cleanPath(trashDir() + QStringLiteral("/files"));
+}
+
+namespace {
+QString infoOf(const QString &name) {
+  return trashDir() + QStringLiteral("/info/") + name + QStringLiteral(".trashinfo");
+}
+
+// Only direct children of $trash/files are ever touched: this keeps "delete" away from every other place.
+bool inTrashFiles(const QString &path) {
+  const QFileInfo fi(path);
+  return !fi.fileName().isEmpty() &&
+         QDir::cleanPath(fi.absolutePath()) == QDir::cleanPath(trashDir() + QStringLiteral("/files"));
+}
+
+// "Path=" of the .trashinfo: percent-encoded; absolute, or relative to the folder that holds Trash.
+QString originalPath(const QString &name) {
+  QFile f(infoOf(name));
+  if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    return {};
+  }
+  const QStringList lines = QString::fromUtf8(f.read(65536)).split(QLatin1Char('\n'));
+  for (const QString &raw : lines) {
+    const QString l = raw.trimmed();
+    if (!l.startsWith(QLatin1String("Path="))) {
+      continue;
+    }
+    const QString p = QUrl::fromPercentEncoding(l.mid(5).toUtf8());
+    if (p.isEmpty()) {
+      return {};
+    }
+    if (QDir::isAbsolutePath(p)) {
+      return QDir::cleanPath(p);
+    }
+    if (p.split(QLatin1Char('/')).contains(QStringLiteral(".."))) {
+      return {};
+    }
+    return QDir::cleanPath(QFileInfo(trashDir()).absolutePath() + QLatin1Char('/') + p);
+  }
+  return {};
+}
+
+// The cache of directory sizes: drop the line of a directory that has left the trash.
+void forgetDirSize(const QString &name) {
+  const QString path = trashDir() + QStringLiteral("/directorysizes");
+  QFile in(path);
+  if (!in.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    return;
+  }
+  const QStringList lines = QString::fromUtf8(in.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+  in.close();
+  QStringList keep;
+  for (const QString &l : lines) {
+    const QStringList parts = l.split(QLatin1Char(' '), Qt::SkipEmptyParts); // size mtime encoded-name
+    if (parts.size() >= 3 && QUrl::fromPercentEncoding(parts.mid(2).join(QLatin1Char(' ')).toUtf8()) == name) {
+      continue;
+    }
+    keep << l;
+  }
+  if (keep.size() == lines.size()) {
+    return;
+  }
+  QString text = keep.join(QLatin1Char('\n'));
+  if (!keep.isEmpty()) {
+    text += QLatin1Char('\n');
+  }
+  QSaveFile out(path);
+  if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {
+    out.write(text.toUtf8());
+    out.commit();
+  }
+}
+
+bool isRealDir(const QString &p) {
+  const QFileInfo fi(p);
+  return fi.isDir() && !fi.isSymLink();
+}
+} // namespace
+
+// Puts the items back where they were deleted from (the .trashinfo says where). If the name is taken now,
+// the item gets a free name next to it; a missing folder is created.
+OpResult restoreFromTrash(const QStringList &paths) {
+  OpResult r;
+  for (const QString &p : paths) {
+    const QString name = QFileInfo(p).fileName();
+    const auto fail = [&r, &name](const QString &why) {
+      ++r.failed;
+      if (r.firstError.isEmpty()) {
+        r.firstError = QStringLiteral("%1: %2").arg(name, why);
+      }
+    };
+    if (!inTrashFiles(p)) {
+      fail(QStringLiteral("not in the trash"));
+      continue;
+    }
+    const QString orig = originalPath(name);
+    if (orig.isEmpty()) {
+      fail(QStringLiteral("the original location is unknown"));
+      continue;
+    }
+    const QFileInfo ofi(orig);
+    const QString destDir = ofi.absolutePath();
+    if (!QDir().mkpath(destDir)) {
+      fail(QStringLiteral("cannot create %1").arg(destDir));
+      continue;
+    }
+    const bool wasDir = isRealDir(p);
+    const QString target = QDir(destDir).filePath(uniqueName(destDir, ofi.fileName()));
+    std::error_code ec;
+    fs::rename(toPath(p), toPath(target), ec);
+    if (ec == std::errc::cross_device_link) { // another partition: copy + delete
+      ec.clear();
+      fs::copy(toPath(p), toPath(target), fs::copy_options::recursive | fs::copy_options::copy_symlinks, ec);
+      if (!ec) {
+        fs::remove_all(toPath(p), ec);
+      }
+    }
+    if (ec) {
+      addError(r, name, ec);
+      continue;
+    }
+    QFile::remove(infoOf(name));
+    if (wasDir) {
+      forgetDirSize(name);
+    }
+    ++r.ok;
+  }
+  return r;
+}
+
+// Deletes for good: the item and its .trashinfo record. Anything outside $trash/files is refused.
+OpResult deleteFromTrash(const QStringList &paths) {
+  OpResult r;
+  for (const QString &p : paths) {
+    const QString name = QFileInfo(p).fileName();
+    if (!inTrashFiles(p)) {
+      ++r.failed;
+      if (r.firstError.isEmpty()) {
+        r.firstError = QStringLiteral("%1: not in the trash").arg(name);
+      }
+      continue;
+    }
+    const bool wasDir = isRealDir(p);
+    std::error_code ec;
+    fs::remove_all(toPath(p), ec);
+    if (ec) {
+      addError(r, name, ec);
+      continue;
+    }
+    QFile::remove(infoOf(name));
+    if (wasDir) {
+      forgetDirSize(name);
+    }
+    ++r.ok;
+  }
+  return r;
+}
+
+OpResult emptyTrash() {
+  const QDir files(trashDir() + QStringLiteral("/files"));
+  QStringList all;
+  const QFileInfoList entries =
+      files.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+  for (const QFileInfo &fi : entries) {
+    all << fi.absoluteFilePath();
+  }
+  const OpResult r = deleteFromTrash(all);
+  // Records of items that are no longer there (left by other programs or by earlier versions).
+  const QDir info(trashDir() + QStringLiteral("/info"));
+  const QStringList records = info.entryList({QStringLiteral("*.trashinfo")}, QDir::Files | QDir::Hidden);
+  for (const QString &rec : records) {
+    const QString name = rec.left(rec.size() - QStringLiteral(".trashinfo").size());
+    const QFileInfo item(files.filePath(name));
+    if (!item.exists() && !item.isSymLink()) {
+      QFile::remove(info.filePath(rec));
+    }
+  }
+  if (r.failed == 0) {
+    QFile::remove(trashDir() + QStringLiteral("/directorysizes"));
   }
   return r;
 }

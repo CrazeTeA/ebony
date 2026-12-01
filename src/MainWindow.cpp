@@ -606,6 +606,8 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::pasteRequested, this, &MainWindow::pasteClipboard);
   connect(p, &FileSystemPane::pasteLinksRequested, this, &MainWindow::pasteAsSymlinks);
   connect(p, &FileSystemPane::deleteRequested, this, &MainWindow::deleteSelection);
+  connect(p, &FileSystemPane::restoreRequested, this, &MainWindow::restoreFromTrash);
+  connect(p, &FileSystemPane::emptyTrashRequested, this, &MainWindow::emptyTrash);
   connect(p, &FileSystemPane::dropRequested, this, &MainWindow::handleDrop); // Drag and Drop
 
   // Pane context menu.
@@ -913,6 +915,18 @@ void MainWindow::pasteAsSymlinks() {
 }
 
 void MainWindow::deleteSelection(bool permanent) {
+  if (mango::fileops::isTrashRoot(active_->path())) {
+    // Inside the trash Delete means "delete for good", together with the .trashinfo records.
+    const QStringList items = active_->selectedPaths();
+    if (items.isEmpty()) {
+      return;
+    }
+    const QString what = items.size() == 1 ? QFileInfo(items.first()).fileName() : tr("%1 items").arg(items.size());
+    banner_->ask(tr("Delete %1 permanently? This cannot be undone.").arg(what), tr("Delete"), [this, items] {
+      runInstant(tr("Deleting…"), tr("Deleted: %1"), [items] { return mango::fileops::deleteFromTrash(items); });
+    });
+    return;
+  }
   const QStringList paths = active_->selectedPaths();
   if (paths.isEmpty()) {
     return;
@@ -1295,4 +1309,20 @@ void MainWindow::setupCommands() {
   reg(QStringLiteral("file.trash"), tr("Move to trash"), QStringLiteral("Del"), [this] { deleteSelection(false); });
   reg(QStringLiteral("file.delete"), tr("Delete permanently"), QStringLiteral("Shift+Del"),
       [this] { deleteSelection(true); });
+}
+
+// ---------- The trash ----------
+
+void MainWindow::restoreFromTrash() {
+  const QStringList items = active_->selectedPaths();
+  if (items.isEmpty() || !mango::fileops::isTrashRoot(active_->path())) {
+    return;
+  }
+  runInstant(tr("Restoring…"), tr("Restored: %1"), [items] { return mango::fileops::restoreFromTrash(items); });
+}
+
+void MainWindow::emptyTrash() {
+  banner_->ask(tr("Empty the trash? Everything in it will be deleted permanently."), tr("Empty trash"), [this] {
+    runInstant(tr("Emptying the trash…"), tr("Deleted: %1"), [] { return mango::fileops::emptyTrash(); });
+  });
 }
