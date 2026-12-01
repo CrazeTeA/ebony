@@ -57,12 +57,48 @@
 #include "Archive.hpp"
 #include "CompressPanel.hpp"
 #include "ArchiveView.hpp"
+#include <QAbstractFileIconProvider>
+#include <QDebug>
+#include <QElapsedTimer>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
-const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
+  const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
+
+  // EBONY_TRACE_NAV=1 prints how long opening a folder takes and when the window stops responding.
+  bool traceNav() {
+    static const bool on = qEnvironmentVariableIntValue("EBONY_TRACE_NAV") > 0;
+    return on;
+  }
+  QElapsedTimer g_navClock;
+  QString g_navPath;
+  bool g_navRows = false;
+  void navLog(const QString &what) {
+    qInfo().noquote() << QStringLiteral("[nav] %1 ms  %2  %3").arg(g_navClock.elapsed(), 5).arg(what, g_navPath);
+  }
+
+  // Ebony draws the icons of the list itself, so the model only needs a cheap generic icon (grid view):
+  // no MIME lookups and no .directory files for every entry.
+  class LightIcons : public QAbstractFileIconProvider {
+  public:
+    QIcon icon(IconType type) const override { return type == Folder ? folder() : file(); }
+    QIcon icon(const QFileInfo &info) const override { return info.isDir() ? folder() : file(); }
+
+  private:
+    static QIcon folder() {
+      static const QIcon i = QIcon::fromTheme(QStringLiteral("folder"));
+      return i;
+    }
+    static QIcon file() {
+      static const QIcon i = QIcon::fromTheme(QStringLiteral("text-x-generic"));
+      return i;
+    }
+  };
 
 // The key "as on a Latin layout". The hardware code (xkb keycode) is used so that
 // Ctrl+A/C/F/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
@@ -247,11 +283,23 @@ protected:
     }
     default: break;
     }
-    return collator_.compare(fs->fileName(l), fs->fileName(r)) < 0;
+    return keyOf(fs->fileName(l)).compare(keyOf(fs->fileName(r))) < 0;
   }
 
 private:
+  // A sort key is slow to make and fast to compare: one key per name instead of a collation on every comparison.
+  QCollatorSortKey keyOf(const QString &name) const {
+    const auto it = keys_.constFind(name);
+    if (it != keys_.constEnd()) {
+      return it.value();
+    }
+    if (keys_.size() > 100000) {
+      keys_.clear();
+    }
+    return keys_.insert(name, collator_.sortKey(name)).value();
+  }
   QCollator collator_;
+  mutable QHash<QString, QCollatorSortKey> keys_;
 };
 
 // Icon grid: the same look as the default one, but items cut to the clipboard are drawn dimmed.
@@ -397,6 +445,9 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   model_->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
   model_->setNameFilterDisables(false);
   model_->setReadOnly(false); // needed for rename, mkdir and the Drag and Drop flags
+  model_->setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
+  static LightIcons lightIcons; // the model does not own its provider
+  model_->setIconProvider(&lightIcons);
 
   proxy_ = new PaneProxy(this);
   proxy_->setSourceModel(model_);
@@ -579,6 +630,40 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   });
   connect(proxy_, &QAbstractItemModel::rowsInserted, this, [this] { summaryTimer_->start(); });
   connect(proxy_, &QAbstractItemModel::rowsRemoved, this, [this] { summaryTimer_->start(); });
+  if (traceNav()) {
+    connect(proxy_, &QAbstractItemModel::rowsInserted, this, [] {
+      if (!g_navRows) {
+        g_navRows = true;
+        navLog(QStringLiteral("first rows"));
+      }
+    });
+    connect(model_, &QFileSystemModel::directoryLoaded, this, [this](const QString &d) {
+      if (d == path_) {
+        navLog(QStringLiteral("loaded, %1 items").arg(proxy_->rowCount(view()->rootIndex())));
+      }
+    });
+    static bool dogStarted = false; // one watchdog for all panes: how long the window did not respond
+    if (!dogStarted) {
+      dogStarted = true;
+      auto *dog = new QTimer(qApp);
+      static QElapsedTimer clock;
+      static qint64 prev = 0;
+      clock.start();
+      dog->setInterval(20);
+      connect(dog, &QTimer::timeout, dog, [] {
+        const qint64 now = clock.elapsed();
+        const qint64 gap = now - prev;
+        prev = now;
+        if (gap > 120) {
+          qInfo().noquote() << QStringLiteral("[gui] no response for %1 ms (%2 ms after opening %3)")
+                                   .arg(gap)
+                                   .arg(g_navClock.isValid() ? g_navClock.elapsed() : 0)
+                                   .arg(g_navPath);
+        }
+      });
+      dog->start();
+    }
+  }
 
   // Items cut with Ctrl+X are drawn dimmed until they are pasted or the clipboard changes.
   connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &FileSystemPane::refreshCutMarks);
@@ -670,6 +755,12 @@ void FileSystemPane::setPath(const QString &dir) {
     }
     pendingSelect_ = restoreTargetFor(newPath, oldPath);
   }
+  if (traceNav()) {
+    g_navClock.start();
+    g_navPath = newPath;
+    g_navRows = false;
+    navLog(QStringLiteral("setPath"));
+  }
   ++scanGen_; // cancel the size scan of the previous folder
   finishBand();
   path_ = newPath;
@@ -683,6 +774,9 @@ void FileSystemPane::setPath(const QString &dir) {
   bgTimer_->start();
   summaryTimer_->start();
   emit pathChanged(path_);
+  if (traceNav()) {
+    navLog(QStringLiteral("setPath returned"));
+  }
   // directoryLoaded may not arrive for directories that are already loaded: try right away.
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
 }
@@ -745,6 +839,12 @@ void FileSystemPane::scanDirSizes() {
   }
   // QThreadPool::start: no result is needed, hence no QFuture (QtConcurrent::run is nodiscard).
   sizePool_.start([this, dirs, gen] {
+#ifdef __linux__
+    // A background job: the lowest CPU priority and idle I/O priority, so that it does not slow down the
+    // listing, sorting and drawing of the folder you are looking at.
+    setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 19);
+    syscall(SYS_ioprio_set, 1 /* IOPRIO_WHO_PROCESS */, 0, 3 << 13 /* IOPRIO_CLASS_IDLE */);
+#endif
     const QSet<QString> mounts = mango::fsutil::remoteMounts(); // network and FUSE mounts are not crawled
     for (const QString &d : dirs) {
       if (scanGen_.load() != gen) {
