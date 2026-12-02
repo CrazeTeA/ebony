@@ -123,6 +123,9 @@ private:
   void activatePath(const QString &path, bool isDir); // Enter / double click / "Open"
   bool inTrash() const;                                // the folder is the trash itself
   void updateTrashBar();
+  // A sort order for every folder
+  void applyFolderSort();
+  void rememberFolderSort(int column, Qt::SortOrder order);
   // An archive as a folder (page 3 of the stack)
   bool inArchive() const;
   void openArchive(const QString &archive, const QString &inner);
@@ -189,6 +192,8 @@ private:
   QWidget *trashBar_ = nullptr;    // buttons over the list while the trash is open
   QPushButton *restoreBtn_ = nullptr;
   QPushButton *deleteBtn_ = nullptr; // "Delete permanently" for the selection, "Empty trash" with nothing selected
+
+  bool applyingSort_ = false; // the header changed because of us, not because of the user
 
   friend class FileDelegate;
 };

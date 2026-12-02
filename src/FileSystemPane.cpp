@@ -493,6 +493,12 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   tree_->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel); // the rubber band works in pixels
   tree_->setSortingEnabled(true);
   tree_->sortByColumn(0, Qt::AscendingOrder);
+  // A click on a column header is remembered for the folder that is open.
+  connect(tree_->header(), &QHeaderView::sortIndicatorChanged, this, [this](int column, Qt::SortOrder order) {
+    if (!applyingSort_) {
+      rememberFolderSort(column, order);
+    }
+  });
   tree_->setMouseTracking(true);
   tree_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   tree_->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -805,6 +811,7 @@ void FileSystemPane::setPath(const QString &dir) {
   grid_->setRootIndex(root);
   crumbs_->setPath(path_);
   trashBar_->setVisible(inTrash());
+  applyFolderSort();
   git_.clear();
   gitDirty_ = true;
   bgTimer_->start();
@@ -1842,4 +1849,49 @@ void FileSystemPane::updateTrashBar() {
   restoreBtn_->setEnabled(selected);
   deleteBtn_->setText(selected ? tr("Delete permanently") : tr("Empty trash"));
   deleteBtn_->setEnabled(selected || notEmpty);
+}
+
+// ---------- A sort order for every folder ----------
+
+namespace {
+QString folderSortKey(const QString &folder) {
+  return QStringLiteral("folderSort/") + QString::fromLatin1(QUrl::toPercentEncoding(folder));
+}
+} // namespace
+
+// The user clicked a column header: the choice belongs to this folder only. The default (name, ascending)
+// is not stored.
+void FileSystemPane::rememberFolderSort(int column, Qt::SortOrder order) {
+  if (path_.isEmpty() || inArchive() || searchActive_) {
+    return;
+  }
+  QSettings s;
+  if (column == 0 && order == Qt::AscendingOrder) {
+    s.remove(folderSortKey(path_));
+  } else {
+    s.setValue(folderSortKey(path_), column * 2 + (order == Qt::DescendingOrder ? 1 : 0));
+  }
+}
+
+// Every folder has its own sort order; a folder without a saved one is sorted by name.
+void FileSystemPane::applyFolderSort() {
+  int column = 0;
+  Qt::SortOrder order = Qt::AscendingOrder;
+  const QVariant v = QSettings().value(folderSortKey(path_));
+  if (v.isValid()) {
+    bool ok = false;
+    const int code = v.toInt(&ok);
+    const int col = code / 2;
+    if (ok && code >= 0 && col <= 3 && col != 2) { // column 2 (type) is hidden
+      column = col;
+      order = (code % 2) != 0 ? Qt::DescendingOrder : Qt::AscendingOrder;
+    }
+  }
+  QHeaderView *h = tree_->header();
+  if (h->sortIndicatorSection() == column && h->sortIndicatorOrder() == order) {
+    return; // already sorted this way: no pointless re-sort of a big folder
+  }
+  applyingSort_ = true;
+  tree_->sortByColumn(column, order);
+  applyingSort_ = false;
 }
