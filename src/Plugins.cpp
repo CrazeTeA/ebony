@@ -1,6 +1,9 @@
 #include "Plugins.hpp"
 #include "CommandPalette.hpp"
 #include "FileSystemPane.hpp"
+#include "PluginService.hpp"
+#include "Theme.hpp"
+#include <QJsonArray>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
@@ -186,8 +189,53 @@ QString parseAction(Manifest &m, const QHash<QString, QString> &kv) {
     }
     cmds[parts[1]].insert(parts[2], it.value());
   }
-  if (cmds.isEmpty()) {
-    return QStringLiteral("the plugin has no [command.<id>] section");
+  // [service]: a program that runs in the background and gets events (see docs/PLUGINS.md)
+  const QString svcRun = kv.value(QStringLiteral("service.run")).trimmed();
+  if (!svcRun.isEmpty()) {
+    m.service.argv = QProcess::splitCommand(svcRun);
+    if (m.service.argv.isEmpty()) {
+      return QStringLiteral("service: run is empty");
+    }
+    const QString prog = m.service.argv.first();
+    if (prog.startsWith(QLatin1String("./"))) {
+      const QFileInfo pf(m.dir + QLatin1Char('/') + prog.mid(2));
+      const QString canon = pf.canonicalFilePath();
+      if (canon.isEmpty() || !pf.isFile() || !canon.startsWith(m.dir + QLatin1Char('/'))) {
+        return QStringLiteral("service: %1 is not a file inside the plugin folder").arg(prog);
+      }
+      m.service.programPath = canon;
+    } else if (prog.contains(QLatin1Char('/'))) {
+      return QStringLiteral("service: run must start with ./ (a file of the plugin) or a program name");
+    }
+    static const QStringList knownEvents{QStringLiteral("folder.changed"), QStringLiteral("selection.changed"),
+                                         QStringLiteral("operation.finished"), QStringLiteral("theme.changed")};
+    static const QStringList knownApi{QStringLiteral("notify"), QStringLiteral("navigate"), QStringLiteral("context")};
+    const QStringList evs = kv.value(QStringLiteral("service.events")).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString &raw : evs) {
+      const QString e = raw.trimmed().toLower();
+      if (!knownEvents.contains(e)) {
+        return QStringLiteral("service: unknown event \"%1\"").arg(e);
+      }
+      if (!m.service.events.contains(e)) {
+        m.service.events << e;
+      }
+    }
+    const QStringList apis = kv.value(QStringLiteral("service.api")).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString &raw : apis) {
+      const QString a = raw.trimmed().toLower();
+      if (!knownApi.contains(a)) {
+        return QStringLiteral("service: unknown api method \"%1\"").arg(a);
+      }
+      if (!m.service.api.contains(a)) {
+        m.service.api << a;
+      }
+    }
+    m.service.events.sort();
+    m.service.api.sort();
+    m.service.present = true;
+  }
+  if (cmds.isEmpty() && !m.service.present) {
+    return QStringLiteral("the plugin has no [command.<id>] or [service] section");
   }
   static const QRegularExpression idRe(QStringLiteral("^[a-z0-9][a-z0-9_-]{0,31}$"));
   static const QRegularExpression whenRe(
@@ -391,10 +439,10 @@ void DecorationOverlay::paintEvent(QPaintEvent *) {
 
 // ---------- The sandbox ----------
 
-namespace {
+
 // bubblewrap arguments: a new user, pid, ipc, uts and network namespace (the network only if the plugin asks),
 // the system read-only, an empty /tmp, and only the paths the plugin declared.
-QStringList sandboxArgs(const Manifest &m, const Context &ctx) {
+QStringList mango::plugins::sandboxArgs(const Manifest &m, const Context &ctx) {
   QStringList a{QStringLiteral("--unshare-all"), QStringLiteral("--die-with-parent"), QStringLiteral("--new-session"),
                 QStringLiteral("--clearenv")};
   if (m.network) {
@@ -450,7 +498,7 @@ QStringList sandboxArgs(const Manifest &m, const Context &ctx) {
   a << QStringLiteral("--setenv") << QStringLiteral("LANG") << qEnvironmentVariable("LANG", QStringLiteral("C.UTF-8"));
   return a;
 }
-} // namespace
+
 
 // ---------- PluginManager ----------
 
@@ -467,10 +515,33 @@ PluginManager::PluginManager(QWidget *host, QWidget *anchor, CommandPalette *pal
   FileSystemPane::menuExtender = [this](QMenu &menu, const QStringList &sel, const QString &folder) {
     extendMenu(menu, sel, folder);
   };
+  selectionTimer_ = new QTimer(this); // the selection changes in bursts (rubber band, Shift+arrows)
+  selectionTimer_->setSingleShot(true);
+  selectionTimer_->setInterval(150);
+  connect(selectionTimer_, &QTimer::timeout, this, [this] {
+    const Context ctx = context_ ? context_() : Context();
+    if (ctx.selection == lastSelection_) {
+      return;
+    }
+    lastSelection_ = ctx.selection;
+    QJsonArray paths;
+    for (qsizetype i = 0; i < std::min<qsizetype>(ctx.selection.size(), 200); ++i) {
+      paths.append(ctx.selection[i]);
+    }
+    dispatch(QStringLiteral("selection.changed"),
+             jsonObject({{"paths", paths}, {"count", static_cast<int>(ctx.selection.size())}, {"folder", ctx.folder}}));
+  });
+  connect(&mango::theme::ThemeManager::instance(), &mango::theme::ThemeManager::changed, this,
+          [this](const QString &name) { dispatch(QStringLiteral("theme.changed"), jsonObject({{"name", name}})); });
   reload();
 }
 
-PluginManager::~PluginManager() { FileSystemPane::menuExtender = nullptr; }
+PluginManager::~PluginManager() {
+  FileSystemPane::menuExtender = nullptr;
+  for (PluginService *s : std::as_const(services_)) {
+    s->stop();
+  }
+}
 
 QString PluginManager::dir() const {
   return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/ebony/plugins");
@@ -501,6 +572,7 @@ void PluginManager::setEnabled(const QString &id, bool on) {
   s.setValue(QStringLiteral("plugins/enabled"), l);
   rebuildOverlays();
   rebuildShortcuts();
+  rebuildServices(false);
   QTimer::singleShot(0, this, &PluginManager::rebuildCommands); // we may be inside a palette command right now
   for (const Manifest &m : std::as_const(list_)) {
     if (m.id == id) {
@@ -538,6 +610,16 @@ bool PluginManager::confirmPermissions(const Manifest &m) {
   text += QStringLiteral("</ul>") + tr("It can read: %1").arg(readText()) + QStringLiteral("<br>") +
           tr("It can change: %1").arg(writeText()) + QStringLiteral("<br>") +
           tr("Network: %1").arg(m.network ? tr("yes") : tr("no")) + QStringLiteral("<br><br>");
+  if (m.service.present) {
+    text += tr("It also runs in the background: <tt>%1</tt><br>")
+                .arg(m.service.argv.join(QLatin1Char(' ')).toHtmlEscaped());
+    text += tr("Events it receives: %1")
+                .arg(m.service.events.isEmpty() ? tr("none") : m.service.events.join(QStringLiteral(", "))) +
+            QStringLiteral("<br>");
+    text += tr("It may ask Ebony to: %1")
+                .arg(m.service.api.isEmpty() ? tr("nothing") : m.service.api.join(QStringLiteral(", "))) +
+            QStringLiteral("<br><br>");
+  }
   if (QStandardPaths::findExecutable(QStringLiteral("bwrap")).isEmpty()) {
     text += tr("bubblewrap (bwrap) is not installed: the plugin will not run until you install it.");
   } else {
@@ -604,6 +686,7 @@ void PluginManager::reload() {
   }
   rebuildOverlays();
   rebuildShortcuts();
+  rebuildServices(true); // "Plugins: reload" also restarts the services
   QTimer::singleShot(0, this, &PluginManager::rebuildCommands);
 }
 
@@ -748,6 +831,7 @@ void PluginManager::runCommand(const Manifest &m, const Command &c, const Contex
     } else {
       QString w = c.argv[i];
       w.replace(QLatin1String("{folder}"), ctx.folder);
+      w.replace(QLatin1String("{plugin}"), m.dir);
       args << w;
     }
   }
@@ -827,7 +911,7 @@ void PluginManager::runCommand(const Manifest &m, const Command &c, const Contex
 // Examples for a new user. The picture is drawn here, so there are no binary files in the repository.
 void PluginManager::ensureExample() const {
   QSettings s;
-  constexpr int kExampleVersion = 2; // 1 = the bouncing dot, 2 = the checksum plugin
+  constexpr int kExampleVersion = 3; // 1 = the bouncing dot, 2 = the checksum plugin, 3 = a service
   const int have = s.value(QStringLiteral("plugins/exampleVersion"), 0).toInt();
   if (have >= kExampleVersion) {
     return; // made once: a deleted example does not come back
@@ -914,5 +998,161 @@ output  = banner                  # none | banner: show the last lines the comma
 )EBPLUGIN")
                   .toUtf8());
     }
+  }
+
+  const QString ev = dir() + QStringLiteral("/example-events");
+  if (have < 3 && !QFileInfo::exists(ev)) {
+    QDir().mkpath(ev);
+    QFile ini(ev + QStringLiteral("/plugin.ini"));
+    if (ini.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      ini.write(QStringLiteral(R"EBPLUGIN(# Ebony plugin with a service. Full guide: docs/PLUGINS.md in the repository.
+# The service starts when the plugin is enabled (Ctrl+K, "Plugin: Selection Watcher"), runs in the sandbox and
+# talks to Ebony in JSON lines on stdin / stdout. Ebony shows what it may receive and do before you enable it.
+
+[plugin]
+name        = Selection Watcher
+version     = 1.0
+author      = Ebony
+type        = action
+description = Shows a notice when 50 or more items are selected. An example of a plugin with a service.
+
+[service]
+run    = python3 {plugin}/service.py   # {plugin} is the plugin folder
+events = selection.changed            # folder.changed, selection.changed, operation.finished, theme.changed
+api    = notify                       # what it may ask Ebony to do: notify, navigate, context
+)EBPLUGIN")
+                    .toUtf8());
+    }
+    QFile py(ev + QStringLiteral("/service.py"));
+    if (py.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      py.write(QStringLiteral(R"EBPLUGIN(#!/usr/bin/env python3
+# An Ebony service plugin: one JSON object per line on stdin (from Ebony) and stdout (to Ebony).
+import json
+import sys
+
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+for line in sys.stdin:
+    try:
+        msg = json.loads(line)
+    except ValueError:
+        continue
+    kind = msg.get("type")
+    if kind == "shutdown":
+        break
+    if kind == "event" and msg.get("event") == "selection.changed":
+        count = msg["data"].get("count", 0)
+        if count >= 50:
+            send({"type": "request", "id": 1, "method": "notify",
+                  "params": {"text": "%d items selected" % count, "ms": 2500}})
+)EBPLUGIN")
+                   .toUtf8());
+    }
+  }
+}
+
+
+// ---------- Services and events ----------
+
+// Starts the services of the enabled plugins and stops the others; restart = start them all again.
+void PluginManager::rebuildServices(bool restart) {
+  QSet<QString> want;
+  for (const Manifest &m : std::as_const(list_)) {
+    if (m.type == QLatin1String("action") && m.service.present && isActive(m)) {
+      want.insert(m.id);
+    }
+  }
+  for (auto it = services_.begin(); it != services_.end();) {
+    if (restart || !want.contains(it.key())) {
+      it.value()->stop(); // deletes itself when the process is gone
+      it = services_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  for (const Manifest &m : std::as_const(list_)) {
+    if (!want.contains(m.id) || services_.contains(m.id)) {
+      continue;
+    }
+    auto *s = new PluginService(m, this);
+    connect(s, &PluginService::request, this, &PluginManager::onServiceRequest);
+    connect(s, &PluginService::problem, this, [this](const QString &t) { emit message(t, 9000); });
+    services_.insert(m.id, s);
+    s->start();
+  }
+}
+
+void PluginManager::dispatch(const QString &event, const QJsonObject &data) {
+  for (PluginService *s : std::as_const(services_)) {
+    if (s->wants(event)) {
+      s->sendEvent(event, data);
+    }
+  }
+}
+
+void PluginManager::folderChanged(const QString &folder) {
+  if (!services_.isEmpty()) {
+    dispatch(QStringLiteral("folder.changed"), jsonObject({{"path", folder}}));
+  }
+}
+
+void PluginManager::selectionMayHaveChanged() {
+  if (!services_.isEmpty()) {
+    selectionTimer_->start();
+  }
+}
+
+void PluginManager::operationFinished(bool ok, const QString &summary) {
+  if (!services_.isEmpty()) {
+    dispatch(QStringLiteral("operation.finished"), jsonObject({{"ok", ok}, {"summary", summary.left(500)}}));
+  }
+}
+
+void PluginManager::onServiceRequest(const QString &pluginId, qint64 id, const QString &method,
+                                     const QJsonObject &params) {
+  PluginService *s = services_.value(pluginId);
+  if (s == nullptr) {
+    return;
+  }
+  if (!s->allows(method)) {
+    s->respond(id, false, tr("not allowed: %1").arg(method));
+    return;
+  }
+  QString name = pluginId;
+  for (const Manifest &m : std::as_const(list_)) {
+    if (m.id == pluginId) {
+      name = m.name;
+    }
+  }
+  if (method == QLatin1String("notify")) {
+    const QString text = params.value(QStringLiteral("text")).toString().left(500);
+    if (text.isEmpty()) {
+      s->respond(id, false, tr("text is empty"));
+      return;
+    }
+    const int ms = std::clamp(params.value(QStringLiteral("ms")).toInt(3500), 500, 30000);
+    emit message(name + QStringLiteral(": ") + text, ms); // always with the name: it cannot pose as Ebony
+    s->respond(id, true, true);
+  } else if (method == QLatin1String("navigate")) {
+    const QString path = params.value(QStringLiteral("path")).toString();
+    if (!QDir::isAbsolutePath(path) || !QFileInfo(path).isDir() || !navigate_) {
+      s->respond(id, false, tr("not an existing folder"));
+      return;
+    }
+    navigate_(QDir::cleanPath(path));
+    s->respond(id, true, true);
+  } else if (method == QLatin1String("context")) {
+    const Context ctx = context_ ? context_() : Context();
+    QJsonArray sel;
+    for (qsizetype i = 0; i < std::min<qsizetype>(ctx.selection.size(), 200); ++i) {
+      sel.append(ctx.selection[i]);
+    }
+    s->respond(id, true, jsonObject({{"folder", ctx.folder}, {"selection", sel}}));
+  } else {
+    s->respond(id, false, tr("unknown method"));
   }
 }

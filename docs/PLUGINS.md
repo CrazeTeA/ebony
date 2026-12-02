@@ -92,6 +92,59 @@ Without `bwrap` an action plugin does not run. On some systems (for example Ubun
 sandbox may need extra settings for user namespaces. As a last resort the palette command **Plugins: run without
 sandbox** lets plugin commands run with your normal access rights; leave it off unless you trust the plugins.
 
+## Services and events (type `action`)
+
+An action plugin can also run a **service**: a program that starts when the plugin is enabled, stays in the
+background in the sandbox and talks to Ebony in JSON lines (one JSON object per line) on stdin and stdout.
+
+```ini
+[service]
+run    = python3 {plugin}/service.py   ; {plugin} = the plugin folder (it works in command lines too)
+events = folder.changed, selection.changed, operation.finished, theme.changed
+api    = notify, navigate, context
+```
+
+The service sees only its own folder (read-only) and an empty `/tmp`; the network follows
+`[permissions] network`. When you enable the plugin Ebony shows the events it receives and the methods it may
+call; if an update asks for more, the plugin is switched off until you approve it again.
+
+### Protocol 1
+
+Ebony to the plugin:
+
+```json
+{"type":"hello","protocol":1,"app":"ebony","version":"0.7.0","plugin":"id","events":[...],"api":[...]}
+{"type":"event","event":"folder.changed","data":{"path":"/home/me/Downloads"}}
+{"type":"event","event":"selection.changed","data":{"paths":["..."],"count":3,"folder":"..."}}
+{"type":"event","event":"operation.finished","data":{"ok":true,"summary":"Copied 3 items"}}
+{"type":"event","event":"theme.changed","data":{"name":"Nothing"}}
+{"type":"response","id":1,"ok":true,"result":...}
+{"type":"shutdown"}
+```
+
+`selection.changed` is sent at most every 150 ms and only when the selection really changed; `paths` holds
+at most 200 items (`count` is the real number). With nothing selected it holds the current item.
+
+The plugin to Ebony (every request gets a `response` with the same `id`):
+
+```json
+{"type":"request","id":1,"method":"notify","params":{"text":"Hello","ms":3000}}
+{"type":"request","id":2,"method":"navigate","params":{"path":"/home/me"}}
+{"type":"request","id":3,"method":"context"}
+```
+
+| Method | What it does | Result |
+|---|---|---|
+| `notify` | A banner "<plugin name>: <text>" (500 characters, 0.5 to 30 s) | `true` |
+| `navigate` | Opens an existing absolute folder in the active pane | `true` |
+| `context` | The current folder and up to 200 selected paths | `{"folder": ..., "selection": [...]}` |
+
+A method you did not list in `api` is answered with an error. Limits: at most 30 requests per second, a line
+at most 1 MB, at most 3 restarts per minute after a crash (then the service is switched off). Lines that are
+not JSON objects are ignored; what the service writes to stderr is not shown.
+`example-events` is a small service in Python.
+
+
 ## Safety
 
 - A decoration runs no code. Its picture must be inside the plugin folder (no absolute paths, no `..`, no links

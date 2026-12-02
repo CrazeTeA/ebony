@@ -1,5 +1,6 @@
 #pragma once
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QPixmap>
@@ -10,6 +11,7 @@
 #include <functional>
 
 class CommandPalette;
+class PluginService;
 class QMenu;
 class QShortcut;
 class QTimer;
@@ -37,8 +39,17 @@ struct Command {
   int timeout = 300; // seconds
 };
 
-// plugin.ini of one plugin, already checked. error is empty if the plugin can be used.
-struct Manifest {
+  // [service] of an action plugin: a background program that gets events and may ask Ebony for a few things.
+  struct Service {
+    bool present = false;
+    QStringList argv;
+    QString programPath;
+    QStringList events; // folder.changed, selection.changed, operation.finished, theme.changed
+    QStringList api;    // notify, navigate, context
+  };
+
+  // plugin.ini of one plugin, already checked. error is empty if the plugin can be used.
+  struct Manifest {
   QString id, name, version, author, description, type;
   QString dir; // canonical path of the plugin folder
   QString error;
@@ -55,16 +66,25 @@ struct Manifest {
   QList<Command> commands;
   QString fsRead = QStringLiteral("none");   // none | selection | folder
   QString fsWrite = QStringLiteral("none");  // none | selection-folder | folder
-  bool network = false;
+    bool network = false;
+    Service service;
 
   bool ok() const { return error.isEmpty(); }
   // What was approved by the user: a plugin that asks for something else must be approved again.
   QString signature() const {
-    return fsRead + QLatin1Char('|') + fsWrite + QLatin1Char('|') + (network ? QStringLiteral("net") : QStringLiteral("nonet"));
+    QString s = fsRead + QLatin1Char('|') + fsWrite + QLatin1Char('|') +
+                (network ? QStringLiteral("net") : QStringLiteral("nonet"));
+    if (service.present) { // the events and methods the user approved
+      s += QStringLiteral("|svc:") + service.api.join(QLatin1Char(',')) + QLatin1Char(':') +
+           service.events.join(QLatin1Char(','));
+    }
+    return s;
   }
 };
 
-Manifest loadManifest(const QString &dir);
+  Manifest loadManifest(const QString &dir);
+  // bubblewrap arguments for the access the plugin declared (without the program to run)
+  QStringList sandboxArgs(const Manifest &m, const Context &ctx);
 // "when" of a command against the selected paths: "" / file / dir / ext:png,jpg
 bool matchesWhen(const QString &when, const QStringList &selection);
 } // namespace mango::plugins
@@ -107,6 +127,11 @@ public:
   void requestToggle(const QString &id); // an action plugin shows its permissions first
   void reload();                          // rescan the folder
   void setContextProvider(std::function<mango::plugins::Context()> f) { context_ = std::move(f); }
+  void setNavigator(std::function<void(const QString &)> f) { navigate_ = std::move(f); }
+  // Events for plugins with a service; the window calls these.
+  void folderChanged(const QString &folder);
+  void selectionMayHaveChanged();
+  void operationFinished(bool ok, const QString &summary);
 
 signals:
   void message(const QString &text, int ms = 3500);
@@ -118,6 +143,9 @@ private:
   void ensureExample() const;
   void rebuildOverlays();
   void rebuildShortcuts();
+  void rebuildServices(bool restart);
+  void dispatch(const QString &event, const QJsonObject &data);
+  void onServiceRequest(const QString &pluginId, qint64 id, const QString &method, const QJsonObject &params);
   void rebuildCommands();
   void extendMenu(QMenu &menu, const QStringList &selection, const QString &folder);
   void runById(const QString &pluginId, const QString &commandId, const mango::plugins::Context &ctx);
@@ -129,6 +157,10 @@ private:
   CommandPalette *palette_;
   QList<mango::plugins::Manifest> list_;
   QHash<QString, DecorationOverlay *> overlays_;
+  QHash<QString, PluginService *> services_;
+  QTimer *selectionTimer_ = nullptr;
+  QStringList lastSelection_;
+  std::function<void(const QString &)> navigate_;
   QList<QShortcut *> shortcuts_;
   std::function<mango::plugins::Context()> context_;
 };

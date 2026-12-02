@@ -434,6 +434,9 @@ MainWindow::MainWindow() {
   // Result of a queued operation: "Copied 3 items to Documents · 1 renamed".
   connect(queue_, &OperationQueue::jobFinished, this,
           [this](const OperationQueue::JobInfo &info, const QString &summary) {
+            if (plugins_ != nullptr) {
+              plugins_->operationFinished(info.state == OperationQueue::State::Done, summary);
+            }
             if (info.state == OperationQueue::State::Done) {
               if (!info.silent) {
                 banner_->showInfo(summary, 3500);
@@ -448,6 +451,7 @@ MainWindow::MainWindow() {
   plugins_ = new PluginManager(this, centralWidget(), palette_);
   connect(plugins_, &PluginManager::message, this, [this](const QString &t, int ms) { banner_->showInfo(t, ms); });
   plugins_->setContextProvider([this] { return mango::plugins::Context{active_->selectedPaths(), active_->path()}; });
+  plugins_->setNavigator([this](const QString &p) { active_->setPath(p); });
   registerBookmarks();
   rebuildRecents();
   rebuildThemeCommands();
@@ -465,6 +469,9 @@ MainWindow::MainWindow() {
       msg += tr("  ·  Errors: %1 (%2)").arg(r.failed).arg(r.firstError);
     }
     banner_->showInfo(msg, r.failed > 0 ? 8000 : 3500);
+    if (plugins_ != nullptr) {
+      plugins_->operationFinished(r.failed == 0, msg);
+    }
   });
 
   // Drives: polled in the background every 4 seconds; the sidebar is rebuilt on change.
@@ -587,6 +594,9 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::activated, this, &MainWindow::setActivePane);
   connect(p, &FileSystemPane::pathChanged, this, [this, p](const QString &dir) {
     onPathChanged(p, dir);
+    if (plugins_ != nullptr && p == active_) {
+      plugins_->folderChanged(dir);
+    }
     if (p == active_) {
       sidebar_->setCurrentPath(dir);
     }
@@ -594,6 +604,9 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::summaryChanged, this, [this, p](const QString &s) {
     if (p == active_) {
       statusBar()->showMessage(s);
+      if (plugins_ != nullptr) {
+        plugins_->selectionMayHaveChanged();
+      }
     }
   });
   connect(p, &FileSystemPane::currentFileChanged, this, [this, p](const QString &f) {
@@ -1228,6 +1241,9 @@ void MainWindow::setActivePane(FileSystemPane *pane) {
   active_ = pane;
   updateActiveMarks();
   sidebar_->setCurrentPath(pane->path());
+  if (plugins_ != nullptr) {
+    plugins_->folderChanged(pane->path()); // the plugins follow the active pane
+  }
   statusBar()->showMessage(pane->summary());
 }
 

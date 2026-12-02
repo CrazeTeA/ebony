@@ -28,6 +28,7 @@ add_executable(ebony
         src/ArchiveView.cpp
         src/PasswordPanel.cpp
         src/Plugins.cpp
+        src/PluginService.cpp
         src/FileManagerService.cpp)
 
 target_compile_options(ebony PRIVATE
