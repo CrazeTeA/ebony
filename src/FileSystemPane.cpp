@@ -1101,6 +1101,10 @@ void FileSystemPane::openIndex(const QModelIndex &i) {
 // A folder is entered. An archive is opened like a folder (a temporary extracted copy); "Open with" and the
 // "Archive" menu still open it in another program. Anything else goes to the default application.
 void FileSystemPane::activatePath(const QString &path, bool isDir) {
+  if (pickerMode_ && !isDir) { // in a chooser a file is picked, never opened (an archive included)
+    emit pickActivated(path);
+    return;
+  }
   if (isDir) {
     setPath(path);
   } else if (mango::archive::isArchive(path) &&
@@ -1307,7 +1311,7 @@ bool FileSystemPane::handleBandEvent(QEvent *e) {
 void FileSystemPane::startFilter() { startSearch(); }
 
 void FileSystemPane::startSearch() {
-  if (inArchive()) {
+  if (inArchive() || pickerMode_) {
     return;
   }
   const QString folder = QFileInfo(path_).fileName().isEmpty() ? path_ : QFileInfo(path_).fileName();
@@ -1427,6 +1431,20 @@ void FileSystemPane::openResult(const QModelIndex &idx, bool reveal) {
 // Folder commands are always reachable: on empty space they are in the root of the menu, on an item they are
 // in the "This folder" submenu (a long list may leave no empty space to click on).
 void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &globalPos) {
+  if (pickerMode_) { // a chooser: only what does not touch the files
+    QMenu pickerMenu(this);
+    pickerMenu.setWindowFlags(pickerMenu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
+    pickerMenu.setAttribute(Qt::WA_TranslucentBackground);
+    pickerMenu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+                                            "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
+                                            "QMenu::item:selected{background:%2;}"
+                                            "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
+                                 .arg(mango::theme::surface.name(), mango::theme::elevated.name(),
+                                      mango::theme::text.name()));
+    pickerMenu.addAction(tr("New folder"), this, [this] { newFolder(); });
+    pickerMenu.exec(globalPos);
+    return;
+  }
   using namespace mango::theme;
   QAbstractItemView *v = view();
   const QModelIndex hit = v->indexAt(viewportPos);
@@ -1894,4 +1912,31 @@ void FileSystemPane::applyFolderSort() {
   applyingSort_ = true;
   tree_->sortByColumn(column, order);
   applyingSort_ = false;
+}
+
+
+// ---------- Picker mode (a file chooser dialog) ----------
+
+void FileSystemPane::setPickerMode(bool on) { pickerMode_ = on; }
+
+void FileSystemPane::setNameFilters(const QStringList &globs) {
+  model_->setNameFilters(globs);
+  model_->setNameFilterDisables(false); // hide what does not match instead of dimming it
+}
+
+QStringList FileSystemPane::pickedPaths() const {
+  QStringList out;
+  if (inArchive()) {
+    return out;
+  }
+  const QModelIndexList sel = view()->selectionModel()->selectedIndexes();
+  for (const QModelIndex &i : sel) {
+    if (i.column() == 0) { // the list shows one row per item; the grid has column 0 only
+      const QString p = pathAt(i);
+      if (!p.isEmpty()) {
+        out << p;
+      }
+    }
+  }
+  return out;
 }

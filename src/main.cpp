@@ -1,3 +1,4 @@
+#include "FileChooserBackend.hpp"
 #include "FileManagerService.hpp"
 #include "MainWindow.hpp"
 #include "Theme.hpp"
@@ -92,6 +93,9 @@ int main(int argc, char *argv[]) {
   const QCommandLineOption newInstance({QStringLiteral("n"), QStringLiteral("new-instance")},
                                        QStringLiteral("Do not reuse a running Ebony; open a separate window."));
   parser.addOption(newInstance);
+  const QCommandLineOption portalBackend(QStringLiteral("portal-backend"),
+                                         QStringLiteral("Started by the desktop portal: no window, only the file chooser."));
+  parser.addOption(portalBackend);
   parser.process(app);
   mark("args parsed");
 
@@ -108,7 +112,8 @@ int main(int argc, char *argv[]) {
   // A running Ebony takes over the job: the paths are sent to it and this process exits.
   const QString sock = socketPath();
   const bool reuse = !parser.isSet(newInstance);
-  if (reuse) {
+  const bool portalOnly = parser.isSet(portalBackend);
+  if (reuse && !portalOnly) {
     QLocalSocket probe;
     probe.connectToServer(sock);
     if (probe.waitForConnected(300)) {
@@ -132,7 +137,9 @@ int main(int argc, char *argv[]) {
 
   MainWindow w;
   mark("MainWindow built");
-  w.show();
+  if (!portalOnly) { // started by the portal: the window stays hidden until someone opens Ebony
+    w.show();
+  }
   mark("shown");
   if (!paths.isEmpty()) {
     w.openPaths(paths, true); // the first path replaces the start folder
@@ -157,9 +164,26 @@ int main(int argc, char *argv[]) {
       });
     }
   }
+  FileChooserBackend *chooser = nullptr;
   if (reuse) {
     // After the first frame: registration on the bus is a synchronous round trip.
-    QTimer::singleShot(0, &w, [&w] { (new FileManagerService(&w))->start(); }); // owned by the window
+    QTimer::singleShot(0, &w, [&w, &chooser] {
+      (new FileManagerService(&w))->start(); // owned by the window
+      chooser = new FileChooserBackend(&w);   // the file chooser of the desktop portal
+      chooser->start();
+    });
+  }
+  if (portalOnly) {
+    // Without a window the process lives only while a chooser is open; it leaves a minute after the last one.
+    app.setQuitOnLastWindowClosed(false);
+    auto *idle = new QTimer(&w);
+    idle->setInterval(60 * 1000);
+    QObject::connect(idle, &QTimer::timeout, &w, [&w, &chooser, &app] {
+      if (!w.isVisible() && (chooser == nullptr || !chooser->busy())) {
+        app.quit();
+      }
+    });
+    idle->start();
   }
 
   return app.exec();

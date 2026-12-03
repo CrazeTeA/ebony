@@ -64,6 +64,11 @@ public:
   void newFolder();
   void newFile(); // empty file with a unique name, then inline rename
   void selectAllItems();
+  // Picker mode: the pane lives in a file chooser. A file is picked instead of being opened; the actions that
+  // change files are not connected there. pickedPaths() is the real selection (the current row does not count).
+  void setPickerMode(bool on);
+  void setNameFilters(const QStringList &globs); // empty = all files; folders are always shown
+  QStringList pickedPaths() const;
   // Plugins add items to the end of the context menu: (menu, selected paths, or none on empty space, current folder).
   static inline std::function<void(QMenu &, const QStringList &, const QString &)> menuExtender;
   // The answer to archiveAction("list"): the contents of an archive opened as a folder.
@@ -79,6 +84,7 @@ public:
   void pasteRequested();
   void pasteLinksRequested();
   void deleteRequested(bool permanent);
+  void pickActivated(const QString &path); // picker mode: Enter or a double click on a file
   void restoreRequested();    // trash: put the selected items back
   void emptyTrashRequested(); // trash: delete everything
   // From the context menu:
@@ -194,6 +200,8 @@ private:
   QPushButton *deleteBtn_ = nullptr; // "Delete permanently" for the selection, "Empty trash" with nothing selected
 
   bool applyingSort_ = false; // the header changed because of us, not because of the user
+
+  bool pickerMode_ = false;
 
   friend class FileDelegate;
 };
