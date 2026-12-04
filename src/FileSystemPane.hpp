@@ -153,7 +153,8 @@ private:
 
   QString path_;
   QString summary_;
-  QString pendingSelect_;             // what to select and reveal after the directory has loaded
+  QString pendingSelect_; // what to select and reveal after the directory has loaded
+  bool selectFirst = false;
   QHash<QString, QString> lastChild_; // directory -> last item selected in it
   QFileSystemModel *model_;
   QSortFilterProxyModel *proxy_; // folders first, whatever the sort column

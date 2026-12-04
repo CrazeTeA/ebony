@@ -104,27 +104,27 @@ constexpr qint64 kSizeCancelled = -3;
 
 // The key "as on a Latin layout". The hardware code (xkb keycode) is used so that
 // Ctrl+A/C/F/V/X/N/L, h/j/k/l and "/" work on any keyboard layout.
-int latinKey(const QKeyEvent *ke) {
-  const int k = ke->key();
-  if (k >= Qt::Key_A && k <= Qt::Key_Z) {
-    return k;
+  int latinKey(const QKeyEvent *ke) {
+    const int k = ke->key();
+    if (k >= Qt::Key_A && k <= Qt::Key_Z) {
+      return k;
+    }
+    // xkb codes (evdev + 8) of the letter rows: the same physical key on any layout
+    const quint32 sc = ke->nativeScanCode();
+    const auto row = [sc](quint32 first, std::string_view letters) -> int {
+      return sc >= first && sc < first + letters.size() ? static_cast<int>(letters[sc - first]) : 0;
+    };
+    if (const int r = row(24, "QWERTYUIOP")) {
+      return r;
+    }
+    if (const int r = row(38, "ASDFGHJKL")) {
+      return r;
+    }
+    if (const int r = row(52, "ZXCVBNM")) {
+      return r;
+    }
+    return sc == 61 ? static_cast<int>(Qt::Key_Slash) : k;
   }
-  switch (ke->nativeScanCode()) {
-  case 38: return Qt::Key_A;
-  case 41: return Qt::Key_F;
-  case 54: return Qt::Key_C;
-  case 53: return Qt::Key_X;
-  case 55: return Qt::Key_V;
-  case 57: return Qt::Key_N;
-  case 43: return Qt::Key_H;
-  case 44: return Qt::Key_J;
-  case 45: return Qt::Key_K;
-    case 46: return Qt::Key_L;
-    case 31: return Qt::Key_I;
-  case 61: return Qt::Key_Slash;
-  default: return k;
-  }
-}
 
 // Recursive size of a directory. Runs in a thread pool.
 // Symlinks are not followed; pseudo file systems are skipped.
@@ -804,6 +804,7 @@ void FileSystemPane::setPath(const QString &dir) {
   }
   ++scanGen_; // cancel the size scan of the previous folder
   finishBand();
+  selectFirst = pendingSelect_.isEmpty(); // first visit: take the first item
   path_ = newPath;
   closeSearch(false); // a search belongs to the folder it was started in
   const QModelIndex root = proxy_->mapFromSource(model_->setRootPath(path_));
@@ -839,10 +840,21 @@ void FileSystemPane::revealPath(const QString &path) {
 // Selects and centers pendingSelect_ once the item is already in the model.
 // final=true is the last attempt (after directoryLoaded): the target is dropped in any case.
 void FileSystemPane::tryRestore(bool final) {
+  const QModelIndex root = view()->rootIndex();
   if (pendingSelect_.isEmpty()) {
+    if (!selectFirst) {
+      return;
+    }
+    if (proxy_->rowCount(root) > 0) {
+      view()->setCurrentIndex(proxy_->index(0, 0, root));
+      view()->scrollToTop();
+      selectFirst = false;
+    } else if (final) {
+      selectFirst = false; // an empty folder
+    }
     return;
   }
-  const QModelIndex root = view()->rootIndex();
+  selectFirst = false;
   const QModelIndex idx = viewIndexOf(pendingSelect_);
   const bool ok = idx.isValid() && idx.parent() == root && proxy_->rowCount(root) > 0;
   if (ok) {
@@ -1689,6 +1701,18 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   // Keys of the file list itself.
   const Qt::KeyboardModifiers mods = ke->modifiers();
   const int key = latinKey(ke);
+  // To the first or the last row; the view scrolls to it.
+  const auto jump = [this](bool end) {
+    QAbstractItemView *v = view();
+    const QModelIndex root = v->rootIndex();
+    const int rows = proxy_->rowCount(root);
+    if (rows == 0) {
+      return;
+    }
+    const QModelIndex idx = proxy_->index(end ? rows - 1 : 0, 0, root);
+    v->setCurrentIndex(idx);
+    v->scrollTo(idx);
+  };
   if (mods == Qt::ControlModifier) {
     switch (key) {
     case Qt::Key_C:
@@ -1727,6 +1751,10 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     emit deleteRequested(true);
     return true;
   }
+  if (mods == Qt::ShiftModifier && key == Qt::Key_G) { // G: the last item
+    jump(true);
+    return true;
+  }
   if (mods != Qt::NoModifier) {
     return false;
   }
@@ -1746,6 +1774,16 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   case Qt::Key_J: // Vim-style navigation
     sendKey(Qt::Key_Down);
     return true;
+    case Qt::Key_G: { // gg: the first item (the second g within 600 ms)
+      static QElapsedTimer lastG;
+      if (lastG.isValid() && lastG.elapsed() < 600) {
+        lastG.invalidate();
+        jump(false);
+      } else {
+        lastG.start();
+      }
+      return true;
+    }
   case Qt::Key_K:
     sendKey(Qt::Key_Up);
     return true;

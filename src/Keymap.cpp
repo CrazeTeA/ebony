@@ -14,6 +14,7 @@ const QList<Entry> &defaults() {
       {QStringLiteral("palette"), QStringLiteral("Ctrl+K")},
       {QStringLiteral("dual"), QStringLiteral("Ctrl+\\")},
       {QStringLiteral("sidebar"), QStringLiteral("Ctrl+B")},
+{QStringLiteral("focusSidebar"), QStringLiteral("Ctrl+Shift+B")},
       {QStringLiteral("bookmark"), QStringLiteral("Ctrl+D")},
       {QStringLiteral("toggleTheme"), QStringLiteral("Ctrl+Shift+L")},
       {QStringLiteral("up"), QStringLiteral("Ctrl+Up")},

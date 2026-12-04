@@ -39,6 +39,7 @@
 #include <QtConcurrent>
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace {
 // Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
@@ -130,6 +131,29 @@ void styleMenu(QMenu &menu) {
                                     "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
                          .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
 }
+
+  // Mouse side buttons: the lists accept the click themselves and it never reaches the window,
+  // so the application sees it first.
+  class MouseNav : public QObject {
+  public:
+    MouseNav(QObject *parent, std::function<bool(QWidget *, bool)> go) : QObject(parent), go_(std::move(go)) {}
+
+  protected:
+    bool eventFilter(QObject *o, QEvent *e) override {
+      if (e->type() != QEvent::MouseButtonPress) {
+        return false;
+      }
+      const auto *me = static_cast<QMouseEvent *>(e);
+      if (me->button() != Qt::BackButton && me->button() != Qt::ForwardButton) {
+        return false;
+      }
+      auto *w = qobject_cast<QWidget *>(o);
+      return w != nullptr && go_(w, me->button() == Qt::ForwardButton);
+    }
+
+  private:
+    std::function<bool(QWidget *, bool)> go_;
+  };
 
 // Theme change animation: a snapshot of the old look lies on top of the window and the new look shows
 // through it. The style comes from the new theme (field reveal): a circle from the corner with the theme
@@ -303,6 +327,7 @@ MainWindow::MainWindow() {
     active_->setPath(p);
     active_->focusView();
   });
+  connect(sidebar_, &Sidebar::escapeRequested, this, [this] { active_->focusView(); });
   // Files dropped on a place, bookmark or drive in the sidebar.
   connect(sidebar_, &Sidebar::filesDropped, this, &MainWindow::handleDrop);
 
@@ -505,6 +530,13 @@ MainWindow::MainWindow() {
     userSidebar_ = !userSidebar_;
     applyLayout();
   });
+  bind(QStringLiteral("focusSidebar"), [this] {
+  if (!userSidebar_) {
+    userSidebar_ = true;
+    applyLayout();
+  }
+  sidebar_->focusSidebar();
+});
   bind(QStringLiteral("bookmark"), [this] { toggleBookmark(); });
   bind(QStringLiteral("toggleTheme"), [this] { cycleTheme(); });
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
@@ -530,6 +562,25 @@ MainWindow::MainWindow() {
   areaL_->current()->focusView();
   applyLayout();
   tm.refreshSyntax(); // the preview highlighter is created after the theme was loaded: give it the theme palette
+
+  QCoreApplication::instance()->installEventFilter(new MouseNav(this, [this](QWidget *w, bool forward) {
+    if (w->window() != this) {
+      return false; // menus and dialogs
+    }
+    for (QWidget *p = w; p != nullptr; p = p->parentWidget()) {
+      if (auto *pane = qobject_cast<FileSystemPane *>(p)) {
+        setActivePane(pane); // in dual mode the button works on the pane under the cursor
+        break;
+      }
+    }
+    if (forward) {
+      goForward();
+    } else {
+      goBack();
+    }
+    return true;
+  }));
+
 }
 
 // ---------- Themes ----------
@@ -1290,6 +1341,13 @@ void MainWindow::setupCommands() {
     userSidebar_ = !userSidebar_;
     applyLayout();
   });
+  reg(QStringLiteral("view.focusSidebar"), tr("Focus sidebar"), keymap::hint(QStringLiteral("focusSidebar")), [this] {
+  if (!userSidebar_) {
+    userSidebar_ = true;
+    applyLayout();
+  }
+  sidebar_->focusSidebar();
+});
   // Individual commands "Theme: <name>" have the id prefix theme.; this one cycles through them.
   reg(QStringLiteral("view.nexttheme"), tr("Switch theme"), keymap::hint(QStringLiteral("toggleTheme")),
       [this] { cycleTheme(); });

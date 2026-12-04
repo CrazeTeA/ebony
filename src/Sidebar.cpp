@@ -8,6 +8,9 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 #include <QUrl>
+#include <QElapsedTimer>
+#include <QFocusEvent>
+#include <QKeyEvent>
 
 namespace {
 constexpr int kRolePath = Qt::UserRole;
@@ -15,6 +18,20 @@ constexpr int kRoleSection = Qt::UserRole + 1;
 constexpr int kRoleKind = Qt::UserRole + 2;
 constexpr int kExpandedW = 168;
 constexpr int kCollapsedW = 52;
+  int latinKey(const QKeyEvent *ke) {
+    const int k = ke->key();
+    if (k >= Qt::Key_A && k <= Qt::Key_Z) {
+      return k;
+    }
+    switch (ke->nativeScanCode()) {
+      case 42: return Qt::Key_G;
+      case 43: return Qt::Key_H;
+      case 44: return Qt::Key_J;
+      case 45: return Qt::Key_K;
+      case 46: return Qt::Key_L;
+      default: return k;
+    }
+  }
 } // namespace
 
 class SidebarDelegate : public QStyledItemDelegate {
@@ -67,6 +84,11 @@ public:
       p->setBrush(accent);
       p->drawRoundedRect(QRect(row.left(), row.top() + 6, 2, row.height() - 12), 1, 1);
     }
+    if (sel && sb_->hasFocus()) {
+      p->setPen(QPen(accent, 1));
+      p->setBrush(Qt::NoBrush);
+      p->drawRoundedRect(row.adjusted(0, 0, -1, -1), metrics::radiusSmall, metrics::radiusSmall);
+    }
     const int iconX = sb_->collapsed() ? row.center().x() - 8 : row.left() + 10;
     const QRect icr(iconX, row.center().y() - 8, 16, 16);
     mango::icons::paint(p, static_cast<mango::icons::Kind>(idx.data(kRoleKind).toInt()), icr);
@@ -87,7 +109,7 @@ Sidebar::Sidebar(QWidget *parent) : QListWidget(parent) {
   setObjectName(QStringLiteral("Sidebar"));
   setItemDelegate(new SidebarDelegate(this));
   setMouseTracking(true);
-  setFocusPolicy(Qt::NoFocus); // клавиатура остаётся в файловой панели
+  setFocusPolicy(Qt::StrongFocus); // клавиатура остаётся в файловой панели
   setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   setFixedWidth(kExpandedW);
@@ -202,4 +224,113 @@ void Sidebar::dropEvent(QDropEvent *e) {
   }
   e->acceptProposedAction(); // Copy / Move / Link выбираются модификаторами клавиатуры
   emit filesDropped(paths, item(r)->data(kRolePath).toString(), static_cast<int>(e->dropAction()));
+}
+
+int Sidebar::nextPlaceRow(int from, int step) const {
+  for (int r = from + step; r >= 0 && r < count(); r += step) {
+    if (!item(r)->data(kRolePath).toString().isEmpty()) {
+      return r;
+    }
+  }
+  return -1;
+}
+
+void Sidebar::focusSidebar() {
+  if (currentRow() < 0 || item(currentRow())->data(kRolePath).toString().isEmpty()) {
+    const int first = nextPlaceRow(-1, 1);
+    if (first >= 0) {
+      setCurrentRow(first);
+    }
+  }
+  setFocus();
+}
+
+void Sidebar::focusInEvent(QFocusEvent *e) {
+  QListWidget::focusInEvent(e);
+  viewport()->update();
+}
+
+void Sidebar::focusOutEvent(QFocusEvent *e) {
+  QListWidget::focusOutEvent(e);
+  viewport()->update();
+}
+
+void Sidebar::keyPressEvent(QKeyEvent *e) {
+  const Qt::KeyboardModifiers mods = e->modifiers();
+  const int key = latinKey(e);
+
+  if (mods == Qt::ShiftModifier && key == Qt::Key_G) {
+    const int last = nextPlaceRow(count(), -1);
+    if (last >= 0) {
+      setCurrentRow(last);
+    }
+    return;
+  }
+
+  if (mods == Qt::NoModifier) {
+    switch (key) {
+    case Qt::Key_J:
+    case Qt::Key_Down: {
+      const int next = nextPlaceRow(currentRow(), 1);
+      if (next >= 0) {
+        setCurrentRow(next);
+      }
+      return;
+    }
+    case Qt::Key_K:
+    case Qt::Key_Up: {
+      const int prev = nextPlaceRow(currentRow() < 0 ? count() : currentRow(), -1);
+      if (prev >= 0) {
+        setCurrentRow(prev);
+      }
+      return;
+    }
+    case Qt::Key_Home: {
+      const int first = nextPlaceRow(-1, 1);
+      if (first >= 0) {
+        setCurrentRow(first);
+      }
+      return;
+    }
+    case Qt::Key_End: {
+      const int last = nextPlaceRow(count(), -1);
+      if (last >= 0) {
+        setCurrentRow(last);
+      }
+      return;
+    }
+    case Qt::Key_G: {
+      static QElapsedTimer lastG;
+      if (lastG.isValid() && lastG.elapsed() < 600) {
+        lastG.invalidate();
+        const int first = nextPlaceRow(-1, 1);
+        if (first >= 0) {
+          setCurrentRow(first);
+        }
+      } else {
+        lastG.start();
+      }
+      return;
+    }
+    case Qt::Key_L:
+    case Qt::Key_Right:
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+      if (QListWidgetItem *it = currentItem()) {
+        const QString p = it->data(kRolePath).toString();
+        if (!p.isEmpty()) {
+          emit pathRequested(p);
+        }
+      }
+      return;
+    case Qt::Key_H:
+    case Qt::Key_Left:
+    case Qt::Key_Escape:
+      emit escapeRequested();
+      return;
+    default:
+      break;
+    }
+  }
+  QListWidget::keyPressEvent(e);
 }
