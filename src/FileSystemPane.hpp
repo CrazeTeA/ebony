@@ -13,6 +13,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <QPersistentModelIndex>
 
 class QAbstractItemView;
 class QFileSystemModel;
@@ -56,6 +57,7 @@ public:
   QString summary() const { return summary_; }
   void setCompact(bool on);
   void setGridMode(bool on);
+  void setVimMode(bool on); // vim letters (hjkl, gg, G, v, Space) only while it is on
   void setActive(bool on);
   void focusView();
   void startFilter(); // opens the search bar (kept under the old name for the command palette)
@@ -119,6 +121,7 @@ private:
   void tryRestore(bool final);
   QString restoreTargetFor(const QString &newPath, const QString &oldPath) const;
   void sendKey(int key);
+  void stepCursor(int key); // j / k / arrows keeping the marks or growing the visual range
   void renameWhenVisible(const QString &path, int attempts);
   void refreshCutMarks();
   void runBackground();   // git status and folder sizes, only for a visible pane, after the first frame
@@ -203,6 +206,10 @@ private:
   bool applyingSort_ = false; // the header changed because of us, not because of the user
 
   bool pickerMode_ = false;
+  bool markMode_ = false;   // Space marked items: moving does not drop the selection
+  bool vimMode_ = false;
+  bool visualMode_ = false; // v: the selection is the range from the anchor
+  QPersistentModelIndex visualAnchor_;
 
   friend class FileDelegate;
 };

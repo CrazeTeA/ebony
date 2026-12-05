@@ -13,6 +13,7 @@ const QList<Entry> &defaults() {
   static const QList<Entry> d = {
       {QStringLiteral("palette"), QStringLiteral("Ctrl+K")},
       {QStringLiteral("dual"), QStringLiteral("Ctrl+\\")},
+{QStringLiteral("toggleVim"), QStringLiteral("Ctrl+Home")},
       {QStringLiteral("sidebar"), QStringLiteral("Ctrl+B")},
 {QStringLiteral("focusSidebar"), QStringLiteral("Ctrl+Shift+B")},
       {QStringLiteral("bookmark"), QStringLiteral("Ctrl+D")},

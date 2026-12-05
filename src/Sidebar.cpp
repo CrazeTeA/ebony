@@ -259,7 +259,7 @@ void Sidebar::keyPressEvent(QKeyEvent *e) {
   const Qt::KeyboardModifiers mods = e->modifiers();
   const int key = latinKey(e);
 
-  if (mods == Qt::ShiftModifier && key == Qt::Key_G) {
+  if (vimMode_ && mods == Qt::ShiftModifier && key == Qt::Key_G) {
     const int last = nextPlaceRow(count(), -1);
     if (last >= 0) {
       setCurrentRow(last);
@@ -268,6 +268,12 @@ void Sidebar::keyPressEvent(QKeyEvent *e) {
   }
 
   if (mods == Qt::NoModifier) {
+    const bool vimKey = key == Qt::Key_J || key == Qt::Key_K || key == Qt::Key_H ||
+                    key == Qt::Key_L || key == Qt::Key_G;
+    if (vimKey && !vimMode_) {
+      QListWidget::keyPressEvent(e); // type-ahead: jump to the place that starts with the typed letter
+      return;
+    }
     switch (key) {
     case Qt::Key_J:
     case Qt::Key_Down: {

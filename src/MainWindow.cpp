@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <QLabel>
 
 namespace {
 // Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
@@ -291,8 +292,10 @@ MainWindow::MainWindow() {
   setStyleSheet(mango::theme::styleSheet()); // qualified: otherwise this is QWidget::styleSheet()
   resize(1200, 720);
   loadStore(); // bookmarks and recents are needed already at the first sidebar build
+  vim_ = QSettings().value(QStringLiteral("vimMode"), false).toBool();
 
   sidebar_ = new Sidebar;
+  sidebar_->setVimMode(vim_);
 
   // Two areas with tabs; every new tab goes through wirePane().
   const auto wire = [this](FileSystemPane *p) { wirePane(p); };
@@ -426,6 +429,10 @@ MainWindow::MainWindow() {
   themeChip_->setCursor(Qt::PointingHandCursor);
   themeChip_->setToolTip(tr("Theme · click or %1 for next").arg(keymap::hint(QStringLiteral("toggleTheme"))));
   statusBar()->addPermanentWidget(themeChip_);
+  vimChip_ = new QLabel(QStringLiteral("VIM"));
+  vimChip_->setObjectName(QStringLiteral("VimChip"));
+  vimChip_->setVisible(vim_);
+  statusBar()->addPermanentWidget(vimChip_);
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
@@ -539,6 +546,7 @@ MainWindow::MainWindow() {
 });
   bind(QStringLiteral("bookmark"), [this] { toggleBookmark(); });
   bind(QStringLiteral("toggleTheme"), [this] { cycleTheme(); });
+  bind(QStringLiteral("toggleVim"), [this] { toggleVim(); });
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
   bind(QStringLiteral("back"), [this] { goBack(); });
   bind(QStringLiteral("forward"), [this] { goForward(); });
@@ -623,6 +631,17 @@ void MainWindow::cycleTheme() {
   switchTheme(names[(i + 1) % names.size()]);
 }
 
+void MainWindow::toggleVim() {
+  vim_ = !vim_;
+  QSettings().setValue(QStringLiteral("vimMode"), vim_);
+  for (FileSystemPane *p : allPanes()) {
+    p->setVimMode(vim_);
+  }
+  sidebar_->setVimMode(vim_);
+  vimChip_->setVisible(vim_);
+  banner_->showInfo(vim_ ? tr("Vim mode on") : tr("Vim mode off"), 2000);
+}
+
 // Palette commands "Theme: <name>" for all themes found (refreshed when the themes folder changes).
 void MainWindow::rebuildThemeCommands() {
   using mango::theme::ThemeManager;
@@ -702,6 +721,7 @@ void MainWindow::wirePane(FileSystemPane *p) {
 
   history_[p].cur = p->path(); // starting point of this tab's history
   p->setCompact(compact_);     // a new tab inherits the current display mode
+  p->setVimMode(vim_);
   p->setGridMode(grid_);
 }
 
@@ -1351,6 +1371,8 @@ void MainWindow::setupCommands() {
   // Individual commands "Theme: <name>" have the id prefix theme.; this one cycles through them.
   reg(QStringLiteral("view.nexttheme"), tr("Switch theme"), keymap::hint(QStringLiteral("toggleTheme")),
       [this] { cycleTheme(); });
+  reg(QStringLiteral("view.vim"), tr("Toggle vim mode"), keymap::hint(QStringLiteral("toggleVim")),
+    [this] { toggleVim(); });
   reg(QStringLiteral("nav.up"), tr("Go to parent directory"), keymap::hint(QStringLiteral("up")),
       [this] { active_->goUp(); });
   reg(QStringLiteral("nav.back"), tr("Back"), keymap::hint(QStringLiteral("back")), [this] { goBack(); });

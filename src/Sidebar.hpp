@@ -12,6 +12,7 @@ public:
   bool collapsed() const { return collapsed_; }
   void setCurrentPath(const QString &path);
   void focusSidebar();// подсветить место, если путь совпал
+  void setVimMode(bool on) { vimMode_ = on; } // h/j/k/l, g, G only while it is on
   int dropRow() const { return dropRow_; }  // строка под курсором при перетаскивании файлов (для подсветки)
 
   signals:
@@ -33,6 +34,7 @@ private:
   int nextPlaceRow(int from, int step) const;
   int placeRowAt(const QPoint &viewportPos) const;
   void setDropRow(int row);
+  bool vimMode_ = false;
 
   bool collapsed_ = false;
   int dropRow_ = -1;

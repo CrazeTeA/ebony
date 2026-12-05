@@ -805,6 +805,8 @@ void FileSystemPane::setPath(const QString &dir) {
   ++scanGen_; // cancel the size scan of the previous folder
   finishBand();
   selectFirst = pendingSelect_.isEmpty(); // first visit: take the first item
+  markMode_ = false;
+  visualMode_ = false;
   path_ = newPath;
   closeSearch(false); // a search belongs to the folder it was started in
   const QModelIndex root = proxy_->mapFromSource(model_->setRootPath(path_));
@@ -1142,6 +1144,14 @@ void FileSystemPane::setGridMode(bool on) {
   summaryTimer_->start();
 }
 
+void FileSystemPane::setVimMode(bool on) {
+  vimMode_ = on;
+  if (!on) {
+    markMode_ = false;
+    visualMode_ = false;
+  }
+}
+
 void FileSystemPane::setActive(bool on) {
   if (property("active").toBool() == on) {
     return;
@@ -1186,6 +1196,27 @@ void FileSystemPane::focusView() {
 void FileSystemPane::sendKey(int key) {
   QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
   QCoreApplication::sendEvent(view(), &press);
+}
+
+// Moves the current item. A plain move would reduce the selection to the new item, so the marks are put back
+// (mark mode) or the selection becomes the rows between the anchor and the new item (visual mode).
+void FileSystemPane::stepCursor(int key) {
+  QItemSelectionModel *sm = view()->selectionModel();
+  const QItemSelection saved = sm->selection();
+  sendKey(key);
+  if (visualMode_ && visualAnchor_.isValid()) {
+    const QModelIndex cur = view()->currentIndex();
+    const QModelIndex root = view()->rootIndex();
+    if (cur.isValid()) {
+      const int a = visualAnchor_.row();
+      const int b = cur.row();
+      sm->select(QItemSelection(proxy_->index(std::min(a, b), 0, root),
+                                proxy_->index(std::max(a, b), proxy_->columnCount(root) - 1, root)),
+                 QItemSelectionModel::ClearAndSelect);
+    }
+  } else if (markMode_) {
+    sm->select(saved, QItemSelectionModel::ClearAndSelect);
+  }
 }
 
 // ---------- Rubber-band selection (list view) ----------
@@ -1751,11 +1782,29 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     emit deleteRequested(true);
     return true;
   }
-  if (mods == Qt::ShiftModifier && key == Qt::Key_G) { // G: the last item
+  if (vimMode_ && mods == Qt::ShiftModifier && key == Qt::Key_G) { // G: the last item
     jump(true);
     return true;
   }
+  if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_A) { // invert the selection
+    const QModelIndex root = view()->rootIndex();
+    const int rows = proxy_->rowCount(root);
+    if (rows > 0) {
+      view()->selectionModel()->select(
+          QItemSelection(proxy_->index(0, 0, root), proxy_->index(rows - 1, proxy_->columnCount(root) - 1, root)),
+          QItemSelectionModel::Toggle);
+      markMode_ = true;
+      visualMode_ = false;
+    }
+    return true;
+  }
   if (mods != Qt::NoModifier) {
+    return false;
+  }
+  // Without the vim mode the letters are left to the view: it jumps to the item that starts with the typed text.
+  const bool vimKey = key == Qt::Key_J || key == Qt::Key_K || key == Qt::Key_H || key == Qt::Key_L ||
+                      key == Qt::Key_G || key == Qt::Key_V || key == Qt::Key_Space;
+  if (vimKey && !vimMode_) {
     return false;
   }
   switch (key) {
@@ -1772,7 +1821,7 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     emit openTerminalRequested(path_);
     return true;
   case Qt::Key_J: // Vim-style navigation
-    sendKey(Qt::Key_Down);
+    stepCursor(Qt::Key_Down);
     return true;
     case Qt::Key_G: { // gg: the first item (the second g within 600 ms)
       static QElapsedTimer lastG;
@@ -1785,12 +1834,65 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
       return true;
     }
   case Qt::Key_K:
-    sendKey(Qt::Key_Up);
+    stepCursor(Qt::Key_Up);
     return true;
   case Qt::Key_H:
   case Qt::Key_Backspace:
     goUp();
     return true;
+    case Qt::Key_Down:
+    case Qt::Key_Up:
+      // a key sent by stepCursor() itself is not spontaneous: it goes to the view as is
+      if ((!markMode_ && !visualMode_) || !ke->spontaneous()) {
+        return false; // the usual arrows
+      }
+      stepCursor(key);
+      return true;
+    case Qt::Key_Space: { // mark the item and go down
+      const QModelIndex cur = view()->currentIndex();
+      if (!cur.isValid()) {
+        return true;
+      }
+      QItemSelectionModel *sm = view()->selectionModel();
+      // the first press marks the current item alone; the next ones toggle
+      const bool marking = markMode_ || sm->selectedRows().size() > 1;
+      markMode_ = true;
+      visualMode_ = false;
+      sm->select(cur, marking ? QItemSelectionModel::Toggle | QItemSelectionModel::Rows
+                              : QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      stepCursor(Qt::Key_Down);
+      return true;
+    }
+    case Qt::Key_V: { // visual mode: the range from here
+      if (visualMode_) {
+        visualMode_ = false;
+        emit message(tr("Selection kept"));
+        return true;
+      }
+      const QModelIndex cur = view()->currentIndex();
+      if (cur.isValid()) {
+        visualMode_ = true;
+        markMode_ = false;
+        visualAnchor_ = QPersistentModelIndex(cur.siblingAtColumn(0));
+        view()->selectionModel()->select(cur, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        emit message(tr("Visual selection: j / k, Esc to cancel"));
+      }
+      return true;
+    }
+    case Qt::Key_Escape: {
+      QItemSelectionModel *sm = view()->selectionModel();
+      if (!markMode_ && !visualMode_ && sm->selectedRows().size() <= 1) {
+        return false;
+      }
+      markMode_ = false;
+      visualMode_ = false;
+      const QModelIndex cur = view()->currentIndex();
+      sm->clearSelection();
+      if (cur.isValid()) {
+        sm->select(cur, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+      }
+      return true;
+    }
   case Qt::Key_L: {
     const auto i = view()->currentIndex();
     if (i.isValid()) {

@@ -20,6 +20,7 @@ class PluginManager;
 class PreviewPanel;
 class TabbedPane;
 class QPushButton;
+class QLabel;
 class QSplitter;
 class QTimer;
 
@@ -59,6 +60,7 @@ private:
   void refreshDrives();
   void setupCommands();
   void setActivePane(FileSystemPane *pane);
+  void toggleVim();
   void updateActiveMarks();
 
   // Themes
@@ -125,10 +127,12 @@ private:
   QStringList bookmarks_; // absolute paths; stored in QSettings
   QStringList recents_;   // recently visited folders, newest first
   QString opDoneText_;
+  QLabel *vimChip_ = nullptr;
   bool navigating_ = false;     // true while moving through history (not recorded in history)
   bool compact_ = false;        // narrow table mode; applies to new tabs too
   bool themeAnimating_ = false; // the theme change animation is running
   bool userPreview_ = true;
   bool userSidebar_ = true;
   bool grid_ = false;
+  bool vim_ = false;
 };
