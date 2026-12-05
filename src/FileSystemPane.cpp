@@ -65,6 +65,8 @@
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#include <QMessageBox>
+#include <algorithm>
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
@@ -1146,10 +1148,46 @@ void FileSystemPane::setGridMode(bool on) {
 
 void FileSystemPane::setVimMode(bool on) {
   vimMode_ = on;
+  vimCount_ = 0;
+  vimPending_ = QChar();
   if (!on) {
     markMode_ = false;
     visualMode_ = false;
   }
+}
+
+void FileSystemPane::vimStatus() {
+  QString s = QStringLiteral("VIM");
+  if (visualMode_) {
+    s += QStringLiteral(" · VISUAL");
+  } else if (markMode_) {
+    s += QStringLiteral(" · MARK");
+  }
+  if (vimCount_ > 0 || !vimPending_.isNull()) {
+    s += QStringLiteral(" · ") + (vimCount_ > 0 ? QString::number(vimCount_) : QString()) + vimPending_;
+  }
+  emit vimStateChanged(s);
+}
+
+void FileSystemPane::showVimHelp() {
+  QMessageBox box(this);
+  box.setWindowTitle(tr("Vim keys"));
+  box.setTextFormat(Qt::RichText);
+  box.setText(tr("<table cellspacing='6'>"
+                 "<tr><td><b>j / k</b></td><td>down / up (5j: five rows)</td></tr>"
+                 "<tr><td><b>h, l</b></td><td>parent folder / open</td></tr>"
+                 "<tr><td><b>gg, G</b></td><td>first / last (12G: row 12)</td></tr>"
+                 "<tr><td><b>Space</b></td><td>mark and go down</td></tr>"
+                 "<tr><td><b>v</b></td><td>visual range</td></tr>"
+                 "<tr><td><b>yy, 3yy</b></td><td>copy</td></tr>"
+                 "<tr><td><b>dd, 3dd</b></td><td>cut</td></tr>"
+                 "<tr><td><b>p</b></td><td>paste here</td></tr>"
+                 "<tr><td><b>Esc</b></td><td>cancel / clear marks</td></tr>"
+                 "<tr><td><b>/</b></td><td>search</td></tr>"
+                 "<tr><td><b>Del</b></td><td>move to trash</td></tr>"
+                 "<tr><td><b>Ctrl+Home</b></td><td>vim mode on / off</td></tr>"
+                 "</table>"));
+  box.exec();
 }
 
 void FileSystemPane::setActive(bool on) {
@@ -1732,6 +1770,9 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   // Keys of the file list itself.
   const Qt::KeyboardModifiers mods = ke->modifiers();
   const int key = latinKey(ke);
+  if (vimMode_) { // the indicator is refreshed after the key has been handled
+    QTimer::singleShot(0, this, &FileSystemPane::vimStatus);
+  }
   // To the first or the last row; the view scrolls to it.
   const auto jump = [this](bool end) {
     QAbstractItemView *v = view();
@@ -1741,6 +1782,17 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
       return;
     }
     const QModelIndex idx = proxy_->index(end ? rows - 1 : 0, 0, root);
+    v->setCurrentIndex(idx);
+    v->scrollTo(idx);
+  };
+  const auto gotoRow = [this](int row) { // a row by number, counted from 0
+    QAbstractItemView *v = view();
+    const QModelIndex root = v->rootIndex();
+    const int rows = proxy_->rowCount(root);
+    if (rows == 0) {
+      return;
+    }
+    const QModelIndex idx = proxy_->index(std::clamp(row, 0, rows - 1), 0, root);
     v->setCurrentIndex(idx);
     v->scrollTo(idx);
   };
@@ -1782,8 +1834,19 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     emit deleteRequested(true);
     return true;
   }
-  if (vimMode_ && mods == Qt::ShiftModifier && key == Qt::Key_G) { // G: the last item
-    jump(true);
+  if (vimMode_ && mods == Qt::ShiftModifier && key == Qt::Key_G) { // G, or 12G
+    const int c = vimCount_;
+    vimCount_ = 0;
+    vimPending_ = QChar();
+    if (c > 0) {
+      gotoRow(c - 1);
+    } else {
+      jump(true);
+    }
+    return true;
+  }
+  if (vimMode_ && ke->text() == QLatin1String("?")) {
+    showVimHelp();
     return true;
   }
   if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_A) { // invert the selection
@@ -1803,10 +1866,86 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   }
   // Without the vim mode the letters are left to the view: it jumps to the item that starts with the typed text.
   const bool vimKey = key == Qt::Key_J || key == Qt::Key_K || key == Qt::Key_H || key == Qt::Key_L ||
-                      key == Qt::Key_G || key == Qt::Key_V || key == Qt::Key_Space;
+                      key == Qt::Key_G || key == Qt::Key_V || key == Qt::Key_Space || key == Qt::Key_Y ||
+                      key == Qt::Key_D || key == Qt::Key_P || (key >= Qt::Key_0 && key <= Qt::Key_9);
   if (vimKey && !vimMode_) {
     return false;
   }
+
+    if (vimMode_) {
+    // Digits build a count; a lone 0 is not a count.
+    if (key >= Qt::Key_0 && key <= Qt::Key_9 && (key != Qt::Key_0 || vimCount_ > 0)) {
+      vimCount_ = std::min(vimCount_ * 10 + (key - Qt::Key_0), 9999);
+      return true;
+    }
+    const int count = vimCount_;
+    const int n = std::max(1, count);
+    const QChar pend = vimPending_;
+    vimCount_ = 0;
+    vimPending_ = QChar();
+    if (key == Qt::Key_Escape && (count > 0 || !pend.isNull())) {
+      return true; // the first Esc only cancels the unfinished command
+    }
+    // yy / dd: the marked items; without marks, n rows starting from the current one
+    const auto yankOrCut = [this, n](bool cut) {
+      QItemSelectionModel *sm = view()->selectionModel();
+      const QModelIndex cur = view()->currentIndex();
+      const bool marked = markMode_ || visualMode_ || sm->selectedRows().size() > 1;
+      if (!marked && cur.isValid() && n > 1) {
+        const QModelIndex root = view()->rootIndex();
+        const int last = std::min(cur.row() + n, proxy_->rowCount(root)) - 1;
+        sm->select(QItemSelection(proxy_->index(cur.row(), 0, root),
+                                  proxy_->index(last, proxy_->columnCount(root) - 1, root)),
+                   QItemSelectionModel::ClearAndSelect);
+        if (cut) {
+          emit cutRequested();
+        } else {
+          emit copyRequested();
+        }
+        sm->clearSelection();
+        sm->select(cur, QItemSelectionModel::Select | QItemSelectionModel::Rows);
+        return;
+      }
+      if (cut) {
+        emit cutRequested();
+      } else {
+        emit copyRequested();
+      }
+    };
+    if (pend == QLatin1Char('g') && key == Qt::Key_G) {
+      gotoRow(count > 0 ? count - 1 : 0);
+      return true;
+    }
+    if (pend == QLatin1Char('y') && key == Qt::Key_Y) {
+      yankOrCut(false);
+      return true;
+    }
+    if (pend == QLatin1Char('d') && key == Qt::Key_D) {
+      yankOrCut(true);
+      return true;
+    }
+    // any other key drops the unfinished command and works on its own
+    switch (key) {
+    case Qt::Key_J:
+    case Qt::Key_K:
+      for (int i = 0; i < n; ++i) {
+        stepCursor(key == Qt::Key_J ? Qt::Key_Down : Qt::Key_Up);
+      }
+      return true;
+    case Qt::Key_G:
+    case Qt::Key_Y:
+    case Qt::Key_D:
+      vimPending_ = key == Qt::Key_G ? QLatin1Char('g') : key == Qt::Key_Y ? QLatin1Char('y') : QLatin1Char('d');
+      vimCount_ = count;
+      return true;
+    case Qt::Key_P:
+      emit pasteRequested();
+      return true;
+    default:
+      break;
+    }
+  }
+
   switch (key) {
   case Qt::Key_Slash:
     startSearch();

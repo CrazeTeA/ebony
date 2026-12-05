@@ -95,6 +95,7 @@ public:
   void bookmarkRequested();
   void openTerminalRequested(const QString &dir); // F4 or a menu item
   void message(const QString &text);              // short notification (banner)
+  void vimStateChanged(const QString &text); // "VIM", "VIM · MARK", "VIM · 3d" ...
   // Drag and Drop: files were dropped on the pane or on a folder inside it.
   // action is a Qt::DropAction (Copy / Move / Link) chosen by the keyboard modifiers.
   void dropRequested(const QStringList &paths, const QString &destDir, int action);
@@ -208,6 +209,10 @@ private:
   bool pickerMode_ = false;
   bool markMode_ = false;   // Space marked items: moving does not drop the selection
   bool vimMode_ = false;
+  int vimCount_ = 0;   // the number typed before a command: 5j, 3dd, 12G
+  QChar vimPending_;   // the first key of a two-key command: g, y, d
+  void vimStatus();
+  void showVimHelp();
   bool visualMode_ = false; // v: the selection is the range from the anchor
   QPersistentModelIndex visualAnchor_;
 

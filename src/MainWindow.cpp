@@ -431,6 +431,7 @@ MainWindow::MainWindow() {
   statusBar()->addPermanentWidget(themeChip_);
   vimChip_ = new QLabel(QStringLiteral("VIM"));
   vimChip_->setObjectName(QStringLiteral("VimChip"));
+  vimChip_->setText(QStringLiteral("VIM"));
   vimChip_->setVisible(vim_);
   statusBar()->addPermanentWidget(vimChip_);
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
@@ -714,6 +715,7 @@ void MainWindow::wirePane(FileSystemPane *p) {
   });
   connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
+  connect(p, &FileSystemPane::vimStateChanged, this, [this](const QString &t) { vimChip_->setText(t); });
   connect(p, &FileSystemPane::archiveAction, this,
           [this, p](const QString &action, const QStringList &paths, const QString &arg) {
             onArchiveAction(p, action, paths, arg);
