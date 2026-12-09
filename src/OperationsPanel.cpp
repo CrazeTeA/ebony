@@ -1,5 +1,6 @@
 #include "OperationsPanel.hpp"
 #include "Theme.hpp"
+#include <QCoreApplication>
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QEasingCurve>
@@ -319,6 +320,7 @@ private:
 // Вопрос «файл уже существует»: что за файл, чем отличаются старый и новый, три варианта ответа
 // и «применить ко всем». Показывается внутри строки операции, пока рабочий поток ждёт ответа.
 class ConflictBox : public QWidget {
+  Q_DECLARE_TR_FUNCTIONS(ConflictBox)
 public:
   using Answer = OperationQueue::Answer;
 
@@ -432,6 +434,7 @@ private:
 // и (если нужно) вопрос о конфликте. Используется и в основной панели, и в окошке очереди.
 // Без Q_OBJECT: кнопки — лямбды.
 class OpRow : public QWidget {
+  Q_DECLARE_TR_FUNCTIONS(OpRow)
 public:
   OpRow(OperationQueue *q, QWidget *parent) : QWidget(parent), q_(q) {
     using namespace mango::theme;
