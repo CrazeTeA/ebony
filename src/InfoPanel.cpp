@@ -15,6 +15,7 @@
 #include <QVBoxLayout>
 #include <QtConcurrent>
 #include <algorithm>
+#include "Anim.hpp"
 
 namespace {
 constexpr int kCaptionW = 76; // width of the caption column
@@ -143,6 +144,7 @@ InfoPanel::InfoPanel(const QStringList &paths, QWidget *host)
   reposition();
   show();
   raise();
+  mango::anim::appear(this);
   setFocus();
 }
 
@@ -177,9 +179,11 @@ void InfoPanel::dismiss() {
     return;
   }
   dismissed_ = true;
-  hide();
   emit closed(); // the pane takes the keyboard focus back
-  deleteLater();
+  mango::anim::disappear(this, [this] {
+    hide();
+    deleteLater();
+  });
 }
 
 QString InfoPanel::fit(const QString &s) const {

@@ -6,6 +6,7 @@
 #include <QListWidget>
 #include <QVBoxLayout>
 #include <algorithm>
+#include "Anim.hpp"
 
 CommandPalette::CommandPalette(QWidget *host) : QFrame(host) {
   setObjectName(QStringLiteral("Overlay"));
@@ -70,10 +71,14 @@ void CommandPalette::reposition() {
 }
 
 void CommandPalette::openPalette() {
-  reposition(); input_->clear(); refilter(); raise(); show(); input_->setFocus();
+  const bool wasHidden = not isVisible();
+  mango::anim::cancel(this); // a fade-out that is still running
+  reposition(); input_->clear(); refilter(); raise(); show();
+  if (wasHidden) mango::anim::appear(this);
+  input_->setFocus();
 }
 void CommandPalette::closePalette() {
-  hide();
+  mango::anim::disappear(this, [this] { hide(); });
   if (auto *w = parentWidget()) w->setFocus();
 }
 

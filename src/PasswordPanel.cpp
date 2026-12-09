@@ -8,6 +8,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 #include <algorithm>
+#include "Anim.hpp"
 
 PasswordPanel::PasswordPanel(int token, const QString &archiveName, bool wrong, QWidget *host)
     : QFrame(host), token_(token), host_(host) {
@@ -69,6 +70,7 @@ PasswordPanel::PasswordPanel(int token, const QString &archiveName, bool wrong, 
   reposition();
   show();
   raise();
+  mango::anim::appear(this);
   edit_->setFocus();
 }
 
@@ -84,14 +86,20 @@ void PasswordPanel::submit() {
 }
 
 void PasswordPanel::dismiss() {
+  if (property("dismissing").toBool()) {
+    return; // the card is already fading out
+  }
+  setProperty("dismissing", true);
   if (!answered_) {
     answered_ = true;
     emit cancelled(token_);
   }
   edit_->clear();
-  hide();
   emit closed();
-  deleteLater();
+  mango::anim::disappear(this, [this] {
+    hide();
+    deleteLater();
+  });
 }
 
 void PasswordPanel::reposition() {

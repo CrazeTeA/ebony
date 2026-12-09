@@ -6,6 +6,7 @@
 #include <QShortcut>
 #include <QTimer>
 #include <algorithm>
+#include "Anim.hpp"
 
 Banner::Banner(QWidget *host, int bottomMargin) : QFrame(host), bottomMargin_(bottomMargin) {
   setObjectName(QStringLiteral("Overlay"));
@@ -55,10 +56,15 @@ void Banner::setAsking(bool on) {
 }
 
 void Banner::present(const QString &text) {
+  const bool wasHidden = not isVisible();
+  mango::anim::cancel(this); // a fade-out that is still running
   label_->setText(text);
   reposition();
   show();
   raise();
+  if (wasHidden) {
+    mango::anim::appear(this);
+  }
 }
 
 void Banner::showInfo(const QString &text, int timeoutMs) {
@@ -95,7 +101,7 @@ void Banner::dismiss() {
   timer_->stop();
   onAccept_ = nullptr;
   setAsking(false);
-  hide();
+  mango::anim::disappear(this, [this] { hide(); });
 }
 
 void Banner::reposition() {

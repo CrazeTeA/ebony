@@ -14,6 +14,7 @@
 #include <QSlider>
 #include <QVBoxLayout>
 #include <algorithm>
+#include "Anim.hpp"
 
 CompressPanel::CompressPanel(const QStringList &paths, QWidget *host) : QFrame(host), host_(host) {
   setObjectName(QStringLiteral("Overlay"));
@@ -152,6 +153,7 @@ CompressPanel::CompressPanel(const QStringList &paths, QWidget *host) : QFrame(h
   reposition();
   show();
   raise();
+  mango::anim::appear(this);
   name_->setFocus();
   name_->selectAll();
 }
@@ -235,9 +237,11 @@ void CompressPanel::dismiss() {
     return;
   }
   dismissed_ = true;
-  hide();
   emit closed();
-  deleteLater();
+  mango::anim::disappear(this, [this] {
+    hide();
+    deleteLater();
+  });
 }
 
 void CompressPanel::reposition() {
