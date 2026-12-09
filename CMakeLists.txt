@@ -13,7 +13,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
   set(CMAKE_INSTALL_PREFIX "$ENV{HOME}/.local" CACHE PATH "Install prefix" FORCE)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network DBus
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network DBus LinguistTools
         OPTIONAL_COMPONENTS Pdf)
 
 add_executable(ebony
@@ -25,6 +25,11 @@ add_executable(ebony
         src/FsUtil.cpp src/InfoPanel.cpp src/OpenWith.cpp
         src/CloseButton.cpp
         src/Archive.cpp src/CompressPanel.cpp
+        src/SettingsPanel.hpp
+        src/Settings.cpp
+        src/Settings.hpp
+        src/Language.cpp src/Language.hpp
+        src/SettingsPanel.cpp
         src/ArchiveView.cpp
         src/PasswordPanel.cpp
         src/Plugins.cpp
@@ -44,6 +49,26 @@ target_link_libraries(ebony PRIVATE
 
 if(TARGET Qt6::Pdf)
   target_link_libraries(ebony PRIVATE Qt6::Pdf)
+  # Translations: translations/ebony_<lang>.ts -> .qm, embedded into the program under :/i18n (src/Language.cpp)
+  # qt_add_translations() breaks on a project path with a space ("C++ Projects/..."), so lrelease is called
+# directly: translations/ebony_<lang>.ts -> <build>/i18n/ebony_<lang>.qm -> embedded into the program as :/i18n/.
+set(EBONY_QM_FILES "")
+foreach(lang ru uk de)
+  set(ts "${CMAKE_CURRENT_SOURCE_DIR}/translations/ebony_${lang}.ts")
+  set(qm "${CMAKE_CURRENT_BINARY_DIR}/i18n/ebony_${lang}.qm")
+  add_custom_command(OUTPUT "${qm}"
+          COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/i18n"
+          COMMAND Qt6::lrelease "${ts}" -qm "${qm}"
+          DEPENDS "${ts}"
+          VERBATIM)
+  list(APPEND EBONY_QM_FILES "${qm}")
+endforeach()
+add_custom_target(ebony_translations DEPENDS ${EBONY_QM_FILES})
+add_dependencies(ebony ebony_translations)
+qt_add_resources(ebony translations
+        PREFIX "/i18n"
+        BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n"
+        FILES ${EBONY_QM_FILES})
   # The macro keeps its old name: it is used in PreviewPanel.cpp
   target_compile_definitions(ebony PRIVATE MANGO_HAS_PDF)
   message(STATUS "Qt6 Pdf: found, PDF preview enabled")

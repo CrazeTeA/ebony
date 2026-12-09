@@ -38,6 +38,7 @@ const QList<Entry> &defaults() {
       {QStringLiteral("tab7"), QStringLiteral("Ctrl+Shift+7")},
       {QStringLiteral("tab8"), QStringLiteral("Ctrl+Shift+8")},
       {QStringLiteral("tab9"), QStringLiteral("Ctrl+Shift+9")},
+      {QStringLiteral("settings"), QStringLiteral("Ctrl+,")},
   };
   return d;
 }

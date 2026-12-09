@@ -41,6 +41,10 @@
 #include <cmath>
 #include <functional>
 #include <QLabel>
+#include "SettingsPanel.hpp"
+#include "Settings.hpp"
+#include "Anim.hpp"
+#include "Language.hpp"
 
 namespace {
 // Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
@@ -190,15 +194,15 @@ public:
     switch (style_) {
     case RevealStyle::Wipe:
       anim_->setEndValue(static_cast<double>(width()));
-      anim_->setDuration(650);
+        anim_->setDuration(mango::anim::scaled(650));
       break;
     case RevealStyle::Dots:
       anim_->setEndValue(maxR_ + kBand + 4.0);
-      anim_->setDuration(950);
+      anim_->setDuration(mango::anim::scaled(950));
       break;
     default:
       anim_->setEndValue(maxR_ + 4.0);
-      anim_->setDuration(700);
+      anim_->setDuration(mango::anim::scaled(700));
       break;
     }
     show();
@@ -292,7 +296,13 @@ MainWindow::MainWindow() {
   setStyleSheet(mango::theme::styleSheet()); // qualified: otherwise this is QWidget::styleSheet()
   resize(1200, 720);
   loadStore(); // bookmarks and recents are needed already at the first sidebar build
-  vim_ = QSettings().value(QStringLiteral("vimMode"), false).toBool();
+  {
+    Settings &st = Settings::instance();
+    vim_ = st.flag(QStringLiteral("vimMode"));
+    grid_ = st.flag(QStringLiteral("view/grid"));
+    userPreview_ = st.flag(QStringLiteral("view/preview"));
+    userSidebar_ = st.flag(QStringLiteral("view/sidebar"));
+  }
 
   sidebar_ = new Sidebar;
   sidebar_->setVimMode(vim_);
@@ -517,9 +527,10 @@ MainWindow::MainWindow() {
     }
   });
   drivesTimer_ = new QTimer(this);
-  drivesTimer_->setInterval(4000);
+  drivesTimer_->setInterval(Settings::instance().number(QStringLiteral("drives/interval")) * 1000);
   connect(drivesTimer_, &QTimer::timeout, this, &MainWindow::refreshDrives);
   drivesTimer_->start();
+  connect(&Settings::instance(), &Settings::changed, this, &MainWindow::onSettingChanged);
   refreshDrives();
 
   // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
@@ -534,20 +545,16 @@ MainWindow::MainWindow() {
   };
   bind(QStringLiteral("palette"), [this] { palette_->openPalette(); });
   bind(QStringLiteral("dual"), [this] { toggleDual(); });
-  bind(QStringLiteral("sidebar"), [this] {
-    userSidebar_ = !userSidebar_;
-    applyLayout();
-  });
+  bind(QStringLiteral("sidebar"),
+       [this] { Settings::instance().set(QStringLiteral("view/sidebar"), !userSidebar_); });
   bind(QStringLiteral("focusSidebar"), [this] {
-  if (!userSidebar_) {
-    userSidebar_ = true;
-    applyLayout();
-  }
-  sidebar_->focusSidebar();
-});
+    Settings::instance().set(QStringLiteral("view/sidebar"), true);
+    sidebar_->focusSidebar();
+  });
   bind(QStringLiteral("bookmark"), [this] { toggleBookmark(); });
   bind(QStringLiteral("toggleTheme"), [this] { cycleTheme(); });
   bind(QStringLiteral("toggleVim"), [this] { toggleVim(); });
+  bind(QStringLiteral("settings"), [this] { openSettings(); });
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
   bind(QStringLiteral("back"), [this] { goBack(); });
   bind(QStringLiteral("forward"), [this] { goForward(); });
@@ -605,6 +612,9 @@ void MainWindow::switchTheme(const QString &name, bool animate) {
   if (themeAnimating_) {
     animate = false;
   }
+  if (!mango::anim::enabled() || !Settings::instance().flag(QStringLiteral("appearance/themeAnimation"))) {
+    animate = false;
+  }
   ThemeReveal *reveal = nullptr;
   if (animate && isVisible()) {
     const QPixmap snap = grab();
@@ -634,13 +644,58 @@ void MainWindow::cycleTheme() {
 
 void MainWindow::toggleVim() {
   vim_ = !vim_;
-  QSettings().setValue(QStringLiteral("vimMode"), vim_);
+  Settings::instance().set(QStringLiteral("vimMode"), vim_);
   for (FileSystemPane *p : allPanes()) {
     p->setVimMode(vim_);
   }
   sidebar_->setVimMode(vim_);
+  vimChip_->setText(QStringLiteral("VIM"));
   vimChip_->setVisible(vim_);
   banner_->showInfo(vim_ ? tr("Vim mode on") : tr("Vim mode off"), 2000);
+}
+
+// The new process starts after a pause: the old one must release the socket of the running instance first.
+void MainWindow::restartApp() {
+  QProcess::startDetached(QStringLiteral("/bin/sh"),
+                          {QStringLiteral("-c"), QStringLiteral("sleep 0.5; exec \"$0\""),
+                           QCoreApplication::applicationFilePath()});
+  QCoreApplication::quit();
+}
+
+// Every change of an option (from the Settings card, a shortcut or the palette) ends up here.
+void MainWindow::onSettingChanged(const QString &key) {
+  Settings &st = Settings::instance();
+  if (key == QLatin1String("vimMode")) {
+    if (vim_ != st.flag(key)) {
+      toggleVim();
+    }
+  } else if (key == QLatin1String("view/grid")) {
+    grid_ = st.flag(key);
+    for (FileSystemPane *p : allPanes()) {
+      p->setGridMode(grid_);
+    }
+  } else if (key == QLatin1String("view/preview")) {
+    userPreview_ = st.flag(key);
+    applyLayout();
+  } else if (key == QLatin1String("view/sidebar")) {
+    userSidebar_ = st.flag(key);
+    applyLayout();
+  } else if (key == QLatin1String("ui/language")) {
+    if (st.text(key) != mango::i18n::choice()) {
+      banner_->ask(tr("Restart Ebony to change the language?"), tr("Restart"), [this] { restartApp(); });
+    }
+  }
+}
+
+void MainWindow::openSettings() {
+  if (auto *old = findChild<SettingsPanel *>(QString(), Qt::FindDirectChildrenOnly)) {
+  old->dismiss();// the same shortcut closes the card
+    active_->focusView();
+    return;
+  }
+  auto *panel = new SettingsPanel(this, plugins_);
+  connect(panel, &SettingsPanel::themeRequested, this, [this](const QString &n) { switchTheme(n, true); });
+  connect(panel, &SettingsPanel::closed, this, [this] { active_->focusView(); });
 }
 
 // Palette commands "Theme: <name>" for all themes found (refreshed when the themes folder changes).
@@ -844,7 +899,7 @@ void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
   if (!navigating_ && h.cur != dir) {
     if (!h.cur.isEmpty()) {
       h.back.push_back(h.cur);
-      if (h.back.size() > kMaxHistory) {
+      if (h.back.size() > Settings::instance().number(QStringLiteral("nav/historyLimit"))) {
         h.back.removeFirst();
       }
     }
@@ -854,7 +909,7 @@ void MainWindow::onPathChanged(FileSystemPane *pane, const QString &dir) {
 
   recents_.removeAll(dir);
   recents_.prepend(dir);
-  while (recents_.size() > kMaxRecents) {
+  while (recents_.size() > Settings::instance().number(QStringLiteral("nav/recentsLimit"))) {
     recents_.removeLast();
   }
   saveStore();
@@ -986,7 +1041,10 @@ void MainWindow::pasteClipboard() {
   if (paths.isEmpty()) {
     return;
   }
-  queue_->enqueue(cut ? OperationQueue::Kind::Move : OperationQueue::Kind::Copy, paths, active_->path());
+  const auto policy = Settings::instance().text(QStringLiteral("files/conflict")) == QLatin1String("keepboth")
+                          ? OperationQueue::ConflictPolicy::KeepBoth
+                          : OperationQueue::ConflictPolicy::Ask;
+  queue_->enqueue(cut ? OperationQueue::Kind::Move : OperationQueue::Kind::Copy, paths, active_->path(), policy);
   if (cut) {
     QGuiApplication::clipboard()->clear(); // after a cut + paste the clipboard is spent
   }
@@ -1031,8 +1089,9 @@ void MainWindow::deleteSelection(bool permanent) {
       runInstant(tr("Moving to trash…"), tr("Moved to trash: %1"),
                  [paths] { return mango::fileops::moveToTrash(paths); });
     };
-    if (!hasFolder) {
-      toTrash(); // files only: quick and reversible, no confirmation
+    const QString confirm = Settings::instance().text(QStringLiteral("files/confirmTrash"));
+    if (confirm == QLatin1String("never") || (confirm == QLatin1String("folders") && !hasFolder)) {
+      toTrash();
       return;
     }
     const QString question = paths.size() == 1 ? tr("Move folder \"%1\" to the trash?").arg(what)
@@ -1349,32 +1408,23 @@ void MainWindow::setupCommands() {
   };
   reg(QStringLiteral("view.dual"), tr("Toggle dual pane"), keymap::hint(QStringLiteral("dual")),
       [this] { toggleDual(); });
-  reg(QStringLiteral("view.grid"), tr("Toggle grid/list view"), QString(), [this] {
-    grid_ = !grid_;
-    for (FileSystemPane *p : allPanes()) {
-      p->setGridMode(grid_);
-    }
-  });
-  reg(QStringLiteral("view.preview"), tr("Toggle preview"), QString(), [this] {
-    userPreview_ = !userPreview_;
-    applyLayout();
-  });
-  reg(QStringLiteral("view.sidebar"), tr("Toggle sidebar"), keymap::hint(QStringLiteral("sidebar")), [this] {
-    userSidebar_ = !userSidebar_;
-    applyLayout();
-  });
+  reg(QStringLiteral("view.grid"), tr("Toggle grid/list view"), QString(),
+      [this] { Settings::instance().set(QStringLiteral("view/grid"), !grid_); });
+  reg(QStringLiteral("view.preview"), tr("Toggle preview"), QString(),
+      [this] { Settings::instance().set(QStringLiteral("view/preview"), !userPreview_); });
+  reg(QStringLiteral("view.sidebar"), tr("Toggle sidebar"), keymap::hint(QStringLiteral("sidebar")),
+      [this] { Settings::instance().set(QStringLiteral("view/sidebar"), !userSidebar_); });
   reg(QStringLiteral("view.focusSidebar"), tr("Focus sidebar"), keymap::hint(QStringLiteral("focusSidebar")), [this] {
-  if (!userSidebar_) {
-    userSidebar_ = true;
-    applyLayout();
-  }
-  sidebar_->focusSidebar();
-});
+    Settings::instance().set(QStringLiteral("view/sidebar"), true);
+    sidebar_->focusSidebar();
+  });
   // Individual commands "Theme: <name>" have the id prefix theme.; this one cycles through them.
   reg(QStringLiteral("view.nexttheme"), tr("Switch theme"), keymap::hint(QStringLiteral("toggleTheme")),
       [this] { cycleTheme(); });
   reg(QStringLiteral("view.vim"), tr("Toggle vim mode"), keymap::hint(QStringLiteral("toggleVim")),
     [this] { toggleVim(); });
+  reg(QStringLiteral("app.settings"), tr("Settings"), keymap::hint(QStringLiteral("settings")),
+    [this] { openSettings(); });
   reg(QStringLiteral("nav.up"), tr("Go to parent directory"), keymap::hint(QStringLiteral("up")),
       [this] { active_->goUp(); });
   reg(QStringLiteral("nav.back"), tr("Back"), keymap::hint(QStringLiteral("back")), [this] { goBack(); });

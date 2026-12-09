@@ -62,6 +62,9 @@ private:
   void setActivePane(FileSystemPane *pane);
   void toggleVim();
   void updateActiveMarks();
+  void openSettings();
+  void onSettingChanged(const QString &key);
+  void restartApp();
 
   // Themes
   void switchTheme(const QString &name, bool animate = true);

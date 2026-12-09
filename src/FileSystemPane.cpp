@@ -67,12 +67,21 @@
 #include <unistd.h>
 #include <QMessageBox>
 #include <algorithm>
+#include "Settings.hpp"
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
-  const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
+const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
+  QString dateText(const QDateTime &t) {
+    const QString f = Settings::instance().text(QStringLiteral("files/dateFormat"));
+    if (f == QLatin1String("system")) {
+      return QLocale::system().toString(t, QLocale::ShortFormat);
+    }
+    return t.toString(f);
+  }
+
 
   // EBONY_TRACE_NAV=1 prints how long opening a folder takes and when the window stops responding.
   bool traceNav() {
@@ -430,7 +439,7 @@ public:
       // Date and time in a fixed format; the column is wider than the text so it does not touch the scrollbar.
       p->setPen(textDim);
       p->drawText(r.adjusted(10, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
-                  fs_->lastModified(srcName).toString(QStringLiteral("dd.MM.yyyy HH:mm")));
+                  dateText(fs_->lastModified(srcName)));
     }
     p->restore();
   }
@@ -446,7 +455,23 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   sizePool_.setMaxThreadCount(1);
   auto *paneModel = new PaneModel(this); // scans the file system in its own thread + inotify
   model_ = paneModel;
-  model_->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+  const auto applyFilter = [this] {
+    QDir::Filters f = QDir::AllEntries | QDir::NoDotAndDotDot;
+    if (Settings::instance().flag(QStringLiteral("files/showHidden"))) {
+      f |= QDir::Hidden;
+    }
+    model_->setFilter(f);
+  };
+  applyFilter();
+  connect(&Settings::instance(), &Settings::changed, this, [this, applyFilter](const QString &key) {
+    if (key == QLatin1String("files/showHidden")) {
+      applyFilter();
+    } else if (key == QLatin1String("files/dateFormat")) {
+      view()->viewport()->update();
+    } else if (key == QLatin1String("files/gitStatus")) {
+      refreshGit();
+    }
+  });
   model_->setNameFilterDisables(false);
   model_->setReadOnly(false); // needed for rename, mkdir and the Drag and Drop flags
   model_->setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
@@ -871,6 +896,12 @@ void FileSystemPane::tryRestore(bool final) {
 }
 
 void FileSystemPane::refreshGit() {
+  if (!Settings::instance().flag(QStringLiteral("files/gitStatus"))) {
+    git_.clear();
+    branch_->clear();
+    view()->viewport()->update();
+    return;
+  }
   if (gitWatcher_.isRunning()) {
     return; // coalesce: the finished handler starts a new query if the folder changed
   }

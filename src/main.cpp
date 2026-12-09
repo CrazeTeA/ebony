@@ -18,6 +18,8 @@
 #include <QUrl>
 #include <memory>
 #include <unistd.h>
+#include <QSettings>
+#include "Language.hpp"
 
 namespace {
 // A command line argument (path, relative path, ~, file:// URL) -> absolute local path; "" if unsupported.
@@ -81,6 +83,7 @@ int main(int argc, char *argv[]) {
   app.setApplicationDisplayName(QStringLiteral("Ebony")); // window title
   app.setApplicationVersion(QStringLiteral(EBONY_VERSION)); // version from CMake
   QGuiApplication::setDesktopFileName(QStringLiteral("ebony")); // app_id on Wayland
+  mango::i18n::install(QSettings().value(QStringLiteral("ui/language"), QStringLiteral("auto")).toString());
 
   QCommandLineParser parser;
   parser.setApplicationDescription(QStringLiteral("Ebony: keyboard-first file manager"));
@@ -111,7 +114,7 @@ int main(int argc, char *argv[]) {
 
   // A running Ebony takes over the job: the paths are sent to it and this process exits.
   const QString sock = socketPath();
-  const bool reuse = !parser.isSet(newInstance);
+  const bool reuse = !parser.isSet(newInstance) && QSettings().value(QStringLiteral("startup/reuse"), true).toBool();
   const bool portalOnly = parser.isSet(portalBackend);
   if (reuse && !portalOnly) {
     QLocalSocket probe;
