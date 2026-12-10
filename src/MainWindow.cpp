@@ -45,6 +45,7 @@
 #include "Settings.hpp"
 #include "Anim.hpp"
 #include "Language.hpp"
+#include "StartupTrace.hpp"
 
 namespace {
 // Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
@@ -293,7 +294,9 @@ private:
 } // namespace
 
 MainWindow::MainWindow() {
+  startup::mark("MainWindow: begin");
   setStyleSheet(mango::theme::styleSheet()); // qualified: otherwise this is QWidget::styleSheet()
+  startup::mark("stylesheet");
   resize(1200, 720);
   loadStore(); // bookmarks and recents are needed already at the first sidebar build
   {
@@ -315,6 +318,7 @@ MainWindow::MainWindow() {
   areaR_->addTab(QString());
   areaR_->hide();
   rebuildSidebar();
+  startup::mark("sidebar and tabs");
 
   for (TabbedPane *a : {areaL_, areaR_}) {
     // The tab changed: if this is the active area (or the active tab was closed), follow it.
@@ -335,6 +339,7 @@ MainWindow::MainWindow() {
 
   preview_ = new PreviewPanel;
   preview_->setMinimumWidth(220);
+  startup::mark("preview panel");
 
   connect(sidebar_, &Sidebar::pathRequested, this, [this](const QString &p) {
     active_->setPath(p);
@@ -412,6 +417,7 @@ MainWindow::MainWindow() {
   // The operation queue and its panel: between the main area and the status bar.
   queue_ = new OperationQueue(this);
   ops_ = new OperationsPanel(queue_);
+  startup::mark("operations queue");
 
   auto *content = new QWidget;
   auto *h = new QHBoxLayout(content);
@@ -447,6 +453,7 @@ MainWindow::MainWindow() {
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
+  startup::mark("status bar, banner");
 
   // Archives (extract, compress) go through the operation queue: progress, pause and cancel are in its
   // panel. The manager only reports what it found before queuing, listings and files opened from archives.
@@ -491,13 +498,18 @@ MainWindow::MainWindow() {
 
   palette_ = new CommandPalette(this);
   setupCommands();
+  startup::mark("palette and commands");
   plugins_ = new PluginManager(this, centralWidget(), palette_);
   connect(plugins_, &PluginManager::message, this, [this](const QString &t, int ms) { banner_->showInfo(t, ms); });
   plugins_->setContextProvider([this] { return mango::plugins::Context{active_->selectedPaths(), active_->path()}; });
   plugins_->setNavigator([this](const QString &p) { active_->setPath(p); });
+  startup::mark("plugins");
   registerBookmarks();
+  startup::mark("bookmarks");
   rebuildRecents();
+  startup::mark("recents");
   rebuildThemeCommands();
+  startup::mark("theme commands");
   connect(&tm, &ThemeManager::changed, this, [this](const QString &name) {
     themeChip_->setText(name);
     rebuildThemeCommands(); // the "current" mark in the palette
@@ -532,6 +544,7 @@ MainWindow::MainWindow() {
   drivesTimer_->start();
   connect(&Settings::instance(), &Settings::changed, this, &MainWindow::onSettingChanged);
   refreshDrives();
+  startup::mark("drives");
 
   // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
   const auto bind = [this](const QString &action, auto fn) {
@@ -578,6 +591,7 @@ MainWindow::MainWindow() {
   areaL_->current()->focusView();
   applyLayout();
   tm.refreshSyntax(); // the preview highlighter is created after the theme was loaded: give it the theme palette
+  startup::mark("end of the constructor");
 
   QCoreApplication::instance()->installEventFilter(new MouseNav(this, [this](QWidget *w, bool forward) {
     if (w->window() != this) {
@@ -969,9 +983,6 @@ void MainWindow::rebuildRecents() {
   const QString prefix = QStringLiteral("recent.");
   palette_->clearCommands(prefix);
   for (const QString &p : std::as_const(recents_)) {
-    if (!QFileInfo(p).isDir()) {
-      continue;
-    }
     const QString id = prefix + p;
     const QString title = tr("Recent: ") + p;
     palette_->registerCommand({id, title, tr("recent"), [this, p] {
