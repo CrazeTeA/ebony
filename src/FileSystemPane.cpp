@@ -1680,7 +1680,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     }
     add(menu, tr("Delete permanently"), QStringLiteral("Shift+Del"), true, [this] { emit deleteRequested(true); });
     menu.addSeparator();
-    QStringLiteral("Ctrl+I");
+    add(menu, tr("Properties"), QStringLiteral("Ctrl+I"), true, [this, sel] { showProperties(sel); });
 
     // Commands of the current folder (for when the list leaves nowhere to click outside the items).
     QMenu *sub = menu.addMenu(tr("This folder"));
