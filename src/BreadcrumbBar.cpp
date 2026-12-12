@@ -101,7 +101,9 @@ void BreadcrumbBar::setPath(const QString &abs) {
   update();
 }
 
-void BreadcrumbBar::startEdit() {
+void BreadcrumbBar::startEdit() { beginEdit(true); }
+
+void BreadcrumbBar::beginEdit(bool selectAll) {
   ensureCompleter();
   edit_->setGeometry(rect().adjusted(2, 2, -2, -2));
   // The trailing slash lets the user keep typing deeper right away (and feeds the completer).
@@ -110,7 +112,12 @@ void BreadcrumbBar::startEdit() {
   edit_->show();
   edit_->raise();
   edit_->setFocus();
-  edit_->selectAll();
+  if (selectAll) {
+    edit_->selectAll();
+  } else {
+    edit_->deselect();
+    edit_->end(false);
+  }
 }
 
 void BreadcrumbBar::markInvalid(bool bad) {
@@ -313,6 +320,6 @@ void BreadcrumbBar::mousePressEvent(QMouseEvent *e) {
   if (e->button() == Qt::LeftButton && h >= 0) {
     emit pathActivated(segs_[h].path);
   } else {
-    startEdit(); // клик по пустому месту или правая кнопка
+    beginEdit(false); // клик по пустому месту или правая кнопка: путь не выделяется
   }
 }

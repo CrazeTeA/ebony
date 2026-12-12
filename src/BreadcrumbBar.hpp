@@ -32,6 +32,7 @@ private:
     QRect rect;
   };
   void ensureCompleter();
+  void beginEdit(bool selectAll); // a click puts the cursor at the end, Ctrl+L selects the whole path
   void relayout();
   int hitTest(const QPoint &) const;
   void commitEdit();

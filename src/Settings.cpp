@@ -75,7 +75,7 @@ const QList<Option> &all() {
       flag(QStringLiteral("view/grid"), P("appearance"), QObject::tr("Layout"), QObject::tr("Grid view"),
            QObject::tr("Icons instead of the list."), false),
       choice(QStringLiteral("view/iconSize"), P("appearance"), QObject::tr("Layout"), QObject::tr("Icon size"),
-             QObject::tr("In the icon view."), QStringLiteral("medium"),
+             QObject::tr("Size of the icons in the list and in the icon view."), QStringLiteral("medium"),
              {QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")},
              {QObject::tr("Small"), QObject::tr("Medium"), QObject::tr("Large")}),
       choice(QStringLiteral("view/listStyle"), P("appearance"), QObject::tr("Layout"), QObject::tr("List columns"),

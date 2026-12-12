@@ -73,6 +73,44 @@ namespace {
 constexpr qint64 kSizeUnknown = -1;
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
+
+// The size of the icons of the list (Settings: view/iconSize, shared with the icon view) and the row height it needs.
+int listIconSide() {
+  const QString size = Settings::instance().text(QStringLiteral("view/iconSize"));
+  if (size == QLatin1String("small")) {
+    return 16;
+  }
+  if (size == QLatin1String("large")) {
+    return 28;
+  }
+  return 20;
+}
+
+int listRowHeight() {
+  return std::max(static_cast<int>(mango::theme::metrics::rowHeight), listIconSide() + 8);
+}
+
+// The text grows with the icons (Settings: view/iconSize): small = as it was, medium and large are bigger.
+double fontScale() {
+  const QString size = Settings::instance().text(QStringLiteral("view/iconSize"));
+  if (size == QLatin1String("small")) {
+    return 1.0;
+  }
+  if (size == QLatin1String("large")) {
+    return 1.45;
+  }
+  return 1.15;
+}
+
+QFont scaledFont(const QFont &base) {
+  QFont f = base;
+  if (f.pointSizeF() > 0) {
+    f.setPointSizeF(f.pointSizeF() * fontScale());
+  } else if (f.pixelSize() > 0) {
+    f.setPixelSize(qRound(f.pixelSize() * fontScale()));
+  }
+  return f;
+}
 const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
   QString dateText(const QDateTime &t) {
     const QString f = Settings::instance().text(QStringLiteral("files/dateFormat"));
@@ -330,6 +368,7 @@ public:
     const QString name = idx.data().toString();
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
+    p->setFont(scaledFont(o.font));
     if (cut_.contains(idx.data(QFileSystemModel::FilePathRole).toString())) {
       p->setOpacity(0.4);
     }
@@ -405,7 +444,7 @@ public:
       : QStyledItemDelegate(const_cast<FileSystemPane *>(pane)), pane_(pane), proxy_(proxy), fs_(fs) {}
 
   QSize sizeHint(const QStyleOptionViewItem &o, const QModelIndex &) const override {
-    return {o.rect.width(), mango::theme::metrics::rowHeight};
+    return QSize(o.rect.width(), listRowHeight());
   }
 
   // Rename editor: select the name without the extension (for files).
@@ -420,7 +459,8 @@ public:
 
   // The editor must not cover the icon: shift it to the right.
   void updateEditorGeometry(QWidget *ed, const QStyleOptionViewItem &o, const QModelIndex &) const override {
-    ed->setGeometry(o.rect.adjusted(32, 1, -4, -1));
+    ed->setGeometry(o.rect.adjusted(16 + listIconSide(), 1, -4, -1));
+    ed->setFont(scaledFont(o.font));
   }
 
   void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &idx) const override {
@@ -430,6 +470,7 @@ public:
     const QString path = fs_->filePath(srcName);
     p->save();
     p->setRenderHint(QPainter::Antialiasing);
+    p->setFont(scaledFont(o.font));
     if (pane_->cutPaths_.contains(path)) {
       p->setOpacity(0.42); // cut: the item is still there, but visibly "on its way"
     }
@@ -456,7 +497,8 @@ public:
         p->drawText(QRect(right - w, r.top(), w, r.height()), Qt::AlignVCenter, tag);
         right -= w + 6;
       }
-      const QRect icr(r.left() + 8, r.top() + (r.height() - 16) / 2, 16, 16);
+      const int iconSide = listIconSide();
+      const QRect icr(r.left() + 8, r.top() + (r.height() - iconSide) / 2, iconSide, iconSide);
       const QString name = idx.data().toString();
       const auto kind =
           isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
@@ -1226,20 +1268,35 @@ void FileSystemPane::setCompact(bool on) {
 void FileSystemPane::applyViewOptions() {
   const Settings &st = Settings::instance();
   const QString size = st.text(QStringLiteral("view/iconSize"));
-  QSize icon(40, 40);
-  QSize cell(100, 92);
+  int side = 40;
+  int baseW = 100;
   if (size == QLatin1String("small")) {
-    icon = QSize(24, 24);
-    cell = QSize(88, 76);
+    side = 24;
+    baseW = 88;
   } else if (size == QLatin1String("large")) {
-    icon = QSize(64, 64);
-    cell = QSize(128, 116);
+    side = 64;
+    baseW = 128;
   }
-  grid_->setIconSize(icon);
-  grid_->setGridSize(cell);
+  // A cell: the icon and two lines of the name (with the margins of the delegate).
+  const QFontMetrics fm(scaledFont(grid_->font()));
+  const int cellH = 4 + 4 + side + 5 + 2 * fm.lineSpacing() + 6;
+  const int cellW = qRound(baseW * fontScale());
+  grid_->setIconSize(QSize(side, side));
+  grid_->setGridSize(QSize(cellW, cellH));
   const bool hide = compact_ || st.text(QStringLiteral("view/listStyle")) == QLatin1String("names");
   tree_->setColumnHidden(1, hide); // Size
   tree_->setColumnHidden(3, hide); // Date Modified
+  // The row height depends on the icon size: lay the rows out again when it changes.
+  const int listSide = listIconSide();
+  if (tree_->property("listSide").toInt() != listSide) {
+    tree_->setProperty("listSide", listSide);
+    tree_->setUniformRowHeights(false);
+    tree_->doItemsLayout();
+    tree_->setUniformRowHeights(true);
+    tree_->doItemsLayout();
+  }
+  tree_->viewport()->update();
+  grid_->viewport()->update();
 }
 
 void FileSystemPane::setGridMode(bool on) {
@@ -1372,7 +1429,7 @@ bool FileSystemPane::inBlankZone(const QModelIndex &idx, const QPoint &pos) cons
     return true;
   }
   const QRect r = tree_->visualRect(idx).adjusted(2, 1, -2, -1);
-  const int nameEnd = r.left() + 8 + 16 + 8 + tree_->fontMetrics().horizontalAdvance(idx.data().toString());
+  const int nameEnd = r.left() + 8 + listIconSide() + 8 + QFontMetrics(scaledFont(tree_->font())).horizontalAdvance(idx.data().toString());
   return pos.x() > nameEnd + 4;
 }
 
