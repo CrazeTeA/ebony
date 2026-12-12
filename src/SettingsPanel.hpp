@@ -1,6 +1,7 @@
 #pragma once
 #include <QFrame>
 #include <QHash>
+#include <QList>
 #include <functional>
 
 namespace settings {
@@ -9,6 +10,9 @@ namespace settings {
 class PluginManager;
 class QGridLayout;
 class QVBoxLayout;
+class QStackedWidget;
+class QPushButton;
+class QKeyEvent;
 
 // "Settings" card over the window. Pages are built from the table in Settings.cpp, so a change made
 // anywhere (also by a shortcut) shows up here, and every change made here is applied and saved at once.
@@ -37,6 +41,13 @@ private:
     void syncThemes();
     void rebuildPlugins();
     void reposition();
+    // Keyboard: the page list (left) and the controls of the open page (right).
+    bool handleKey(QKeyEvent *ke, QWidget *fw);
+    QList<QWidget *> controls() const;
+    void selectPage(int i);
+    void focusNav();
+    void focusContent();
+    void focusControl(QWidget *w);
 
     QWidget *host_;
     PluginManager *plugins_;
@@ -44,4 +55,6 @@ private:
     QWidget *themeBox_ = nullptr;
     QWidget *pluginsBox_ = nullptr;
     bool dismissed_ = false;
+    QStackedWidget *stack_ = nullptr;
+    QList<QPushButton *> navButtons_;
 };

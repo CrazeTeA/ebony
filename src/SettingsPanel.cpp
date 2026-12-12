@@ -4,6 +4,10 @@
 #include "Plugins.hpp"
 #include "Settings.hpp"
 #include "Theme.hpp"
+#include <QAbstractButton>
+#include <QDebug>
+#include <QAbstractSpinBox>
+#include <QApplication>
 #include <QButtonGroup>
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -26,8 +30,17 @@
 
 namespace {
 QString chipStyle() {
-  return QStringLiteral("QPushButton{padding:4px 10px;}QPushButton:checked{border-color:%1;color:%1;}")
-      .arg(mango::theme::accent.name());
+  // The chip with the keyboard focus gets a light tint of the accent color: a frame would only repeat
+  // the accent border of the chosen chip.
+  QColor tint = mango::theme::accent;
+  tint.setAlpha(48);
+  return QStringLiteral("QPushButton{padding:4px 10px;outline:none;}QPushButton:checked{border-color:%1;color:%1;}"
+                        "QPushButton:focus{background:rgba(%2,%3,%4,%5);}")
+      .arg(mango::theme::accent.name())
+      .arg(tint.red())
+      .arg(tint.green())
+      .arg(tint.blue())
+      .arg(tint.alpha());
 }
 
 QLabel *dim(const QString &t) {
@@ -51,7 +64,7 @@ QLabel *heading(const QString &t) {
 QPushButton *chip(const QString &t, bool checkable) {
   auto *b = new QPushButton(t);
   b->setCheckable(checkable);
-  b->setFocusPolicy(Qt::NoFocus);
+  b->setFocusPolicy(Qt::TabFocus);
   b->setStyleSheet(chipStyle());
   return b;
 }
@@ -126,6 +139,7 @@ SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
   nav->setSpacing(4);
   auto *stack = new QStackedWidget;
   stack->setObjectName(QStringLiteral("SettingsStack"));
+  stack_ = stack;
   stack->setStyleSheet(QStringLiteral("#SettingsStack{background:transparent;}"));
   auto *group = new QButtonGroup(this);
   group->setExclusive(true);
@@ -135,6 +149,7 @@ SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
     QPushButton *b = chip(defs[i].title, true);
     b->setStyleSheet(chipStyle() + QStringLiteral("QPushButton{text-align:left;padding:6px 12px;}"));
     group->addButton(b);
+    navButtons_.append(b);
     nav->addWidget(b);
     stack->addWidget(buildPage(defs[i].id));
     connect(b, &QPushButton::clicked, this, [stack, i] {
@@ -160,11 +175,16 @@ SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
   connect(&tm, &mango::theme::ThemeManager::listChanged, this, [this] { rebuildThemes(); });
 
   host_->installEventFilter(this);
+  qApp->installEventFilter(this); // the keys of the card (removed together with it)
   reposition();
   show();
   raise();
   mango::anim::appear(this);
-  setFocus();
+  if (last < navButtons_.size()) {
+    navButtons_[last]->setFocus(Qt::TabFocusReason);
+  } else {
+    setFocus();
+  }
 }
 
 // ---------- Pages ----------
@@ -505,6 +525,35 @@ bool SettingsPanel::eventFilter(QObject *o, QEvent *e) {
   if (o == host_ && e->type() == QEvent::Resize) {
     reposition();
   }
+  if (!dismissed_ && (e->type() == QEvent::KeyPress || e->type() == QEvent::ShortcutOverride)) {
+    QWidget *fw = QApplication::focusWidget();
+    if (fw != nullptr && o == fw && (fw == this || isAncestorOf(fw))) {
+      auto *ke = static_cast<QKeyEvent *>(e);
+      // The line edit inside a spin box has the focus; the control is the spin box.
+      QWidget *target = qobject_cast<QAbstractSpinBox *>(fw->parentWidget()) != nullptr ? fw->parentWidget() : fw;
+      if ((ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) == 0) {
+        if (e->type() == QEvent::ShortcutOverride) {
+          // Tab and the arrows may be global shortcuts of the window: here they belong to the card.
+          switch (ke->key()) {
+          case Qt::Key_Tab:
+          case Qt::Key_Backtab:
+          case Qt::Key_Up:
+          case Qt::Key_Down:
+          case Qt::Key_Left:
+          case Qt::Key_Right:
+          case Qt::Key_Return:
+          case Qt::Key_Enter:
+            e->accept();
+            return true;
+          default:
+            break;
+          }
+        } else if (handleKey(ke, target)) {
+          return true;
+        }
+      }
+    }
+  }
   return QFrame::eventFilter(o, e);
 }
 
@@ -514,4 +563,238 @@ void SettingsPanel::keyPressEvent(QKeyEvent *e) {
     return;
   }
   QFrame::keyPressEvent(e);
+}
+// ---------- Keyboard ----------
+
+// The controls of the open page, in the order of the page: buttons, number and text fields.
+QList<QWidget *> SettingsPanel::controls() const {
+  QList<QWidget *> out;
+  auto *sa = qobject_cast<QScrollArea *>(stack_ != nullptr ? stack_->currentWidget() : nullptr);
+  if (sa == nullptr || sa->widget() == nullptr) {
+    return out;
+  }
+  const QList<QWidget *> all = sa->widget()->findChildren<QWidget *>();
+  for (QWidget *w : all) {
+    const bool control = qobject_cast<QAbstractButton *>(w) != nullptr || qobject_cast<QLineEdit *>(w) != nullptr ||
+                         qobject_cast<QAbstractSpinBox *>(w) != nullptr;
+    if (!control || qobject_cast<QAbstractSpinBox *>(w->parentWidget()) != nullptr) {
+      continue; // not a control, or the line edit inside a spin box
+    }
+    static const bool trace = qEnvironmentVariableIntValue("EBONY_TRACE_KEYS") > 0;
+    if (trace && (w->focusPolicy() == Qt::NoFocus || !w->isEnabled() || !w->isVisibleTo(sa->widget()))) {
+      const auto *b = qobject_cast<QAbstractButton *>(w);
+      qInfo().noquote() << "[keys] skipped" << w->metaObject()->className() << (b != nullptr ? b->text() : QString())
+                        << "focusPolicy" << static_cast<int>(w->focusPolicy()) << "enabled" << w->isEnabled()
+                        << "visible" << w->isVisibleTo(sa->widget());
+    }
+    if (qobject_cast<QAbstractButton *>(w) != nullptr && w->focusPolicy() == Qt::NoFocus) {
+      w->setFocusPolicy(Qt::TabFocus); // every button of the page can be reached from the keyboard
+    }
+    if (!w->isEnabled() || !w->isVisibleTo(sa->widget())) {
+      continue;
+    }
+    if (qobject_cast<QAbstractSpinBox *>(w->parentWidget()) != nullptr) {
+      continue; // the line edit inside a spin box
+    }
+    out << w;
+  }
+  // Reading order of the page, row by row and left to right (the order of the children is not the order on screen).
+  QWidget *page = sa->widget();
+  const auto key = [page](QWidget *w) {
+    const QPoint c = w->mapTo(page, w->rect().center());
+    return std::make_pair(qRound(c.y() / 6.0), c.x());
+  };
+  std::sort(out.begin(), out.end(), [&key](QWidget *a, QWidget *b) { return key(a) < key(b); });
+  return out;
+}
+
+void SettingsPanel::selectPage(int i) {
+  if (navButtons_.isEmpty()) {
+    return;
+  }
+  i = std::clamp(i, 0, static_cast<int>(navButtons_.size()) - 1);
+  navButtons_[i]->click(); // the same as a click of the mouse: the page is shown and remembered
+  navButtons_[i]->setFocus(Qt::TabFocusReason);
+}
+
+void SettingsPanel::focusNav() {
+  const int i = stack_ != nullptr ? stack_->currentIndex() : 0;
+  if (i >= 0 && i < navButtons_.size()) {
+    navButtons_[i]->setFocus(Qt::TabFocusReason);
+  }
+}
+
+void SettingsPanel::focusControl(QWidget *w) {
+  w->setFocus(Qt::TabFocusReason);
+  if (auto *sa = qobject_cast<QScrollArea *>(stack_->currentWidget())) {
+    sa->ensureWidgetVisible(w, 0, 40);
+  }
+}
+
+void SettingsPanel::focusContent() {
+  const QList<QWidget *> list = controls();
+  if (!list.isEmpty()) {
+    focusControl(list.first());
+  }
+}
+
+bool SettingsPanel::handleKey(QKeyEvent *ke, QWidget *fw) {
+  const int key = ke->key();
+  const bool arrow = key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_Left || key == Qt::Key_Right ||
+                     key == Qt::Key_Tab || key == Qt::Key_Backtab;
+  if (fw == this) { // the card itself has the focus (a click on its empty part)
+    if (arrow) {
+      focusNav();
+      return true;
+    }
+    return false;
+  }
+
+  // The page list: the arrows change the page.
+  const int navIdx = navButtons_.indexOf(qobject_cast<QPushButton *>(fw));
+  if (navIdx >= 0) {
+    switch (key) {
+    case Qt::Key_Up:
+      selectPage(navIdx - 1);
+      return true;
+    case Qt::Key_Down:
+      selectPage(navIdx + 1);
+      return true;
+    case Qt::Key_Right:
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+    case Qt::Key_Tab:
+      focusContent();
+      return true;
+    case Qt::Key_Left:
+    case Qt::Key_Backtab:
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  // The controls of the page.
+  const QList<QWidget *> list = controls();
+  const int idx = static_cast<int>(list.indexOf(fw));
+  if (idx < 0) {
+    return false;
+  }
+  const bool spin = qobject_cast<QAbstractSpinBox *>(fw) != nullptr; // Up / Down change its value
+  const bool textual = spin || qobject_cast<QLineEdit *>(fw) != nullptr; // Left / Right move its cursor
+  const int n = static_cast<int>(list.size());
+  static const bool trace = qEnvironmentVariableIntValue("EBONY_TRACE_KEYS") > 0;
+  if (trace) {
+    auto *sa = qobject_cast<QScrollArea *>(stack_->currentWidget());
+    QStringList rows;
+    for (QWidget *w : list) {
+      const QPoint c = w->mapTo(sa->widget(), w->rect().center());
+      const auto *b = qobject_cast<QAbstractButton *>(w);
+      rows << QStringLiteral("%1(%2,%3)")
+                  .arg(b != nullptr ? b->text() : QString::fromLatin1(w->metaObject()->className()))
+                  .arg(c.x())
+                  .arg(c.y());
+    }
+    qInfo().noquote() << "[keys] key" << key << "current" << idx << "of" << n << ":" << rows.join(QStringLiteral("  "));
+  }
+
+  // The nearest control in the same row of the page (the variants of a choice), or nothing.
+  const auto sideNeighbor = [&](int dir) -> QWidget * {
+    auto *sa = qobject_cast<QScrollArea *>(stack_->currentWidget());
+    QWidget *page = sa->widget();
+    const QPoint c = fw->mapTo(page, fw->rect().center());
+    QWidget *best = nullptr;
+    int bestDx = 1 << 30;
+    for (QWidget *w : list) {
+      if (w == fw) {
+        continue;
+      }
+      const QPoint p = w->mapTo(page, w->rect().center());
+      if (std::abs(p.y() - c.y()) > fw->height() / 2) {
+        continue;
+      }
+      const int dx = (p.x() - c.x()) * dir;
+      if (dx > 0 && dx < bestDx) {
+        best = w;
+        bestDx = dx;
+      }
+    }
+    return best;
+  };
+
+  // The control in the nearest row above / below; in that row the one that is closest horizontally.
+  const auto rowNeighbor = [&](int dir) -> QWidget * {
+    auto *sa = qobject_cast<QScrollArea *>(stack_->currentWidget());
+    QWidget *page = sa->widget();
+    const QPoint c = fw->mapTo(page, fw->rect().center());
+    QWidget *best = nullptr;
+    int bestDy = 1 << 30;
+    int bestDx = 1 << 30;
+    for (QWidget *w : list) {
+      if (w == fw) {
+        continue;
+      }
+      const QPoint p = w->mapTo(page, w->rect().center());
+      const int dy = (p.y() - c.y()) * dir;
+      if (dy <= fw->height() / 2) {
+        continue; // the same row or the other side
+      }
+      const int dx = std::abs(p.x() - c.x());
+      if (dy < bestDy - 4 || (std::abs(dy - bestDy) <= 4 && dx < bestDx)) {
+        best = w;
+        bestDy = dy;
+        bestDx = dx;
+      }
+    }
+    return best;
+  };
+
+  switch (key) {
+  case Qt::Key_Tab:
+    if (idx + 1 < n) {
+      focusControl(list[idx + 1]);
+    } else {
+      focusNav();
+    }
+    return true;
+  case Qt::Key_Backtab:
+    if (idx > 0) {
+      focusControl(list[idx - 1]);
+    } else {
+      focusNav();
+    }
+    return true;
+  case Qt::Key_Down:
+  case Qt::Key_Up: {
+    if (spin) {
+      return false;
+    }
+    if (QWidget *next = rowNeighbor(key == Qt::Key_Down ? 1 : -1)) {
+      focusControl(next);
+    }
+    return true;
+  }
+  case Qt::Key_Left:
+  case Qt::Key_Right: {
+    if (textual) {
+      return false;
+    }
+    QWidget *next = sideNeighbor(key == Qt::Key_Right ? 1 : -1);
+    if (next != nullptr) {
+      focusControl(next);
+    } else if (key == Qt::Key_Left) {
+      focusNav();
+    }
+    return true;
+  }
+  case Qt::Key_Return:
+  case Qt::Key_Enter:
+    if (auto *b = qobject_cast<QAbstractButton *>(fw)) {
+      b->click();
+      return true;
+    }
+    return false;
+  default:
+    return false;
+  }
 }
