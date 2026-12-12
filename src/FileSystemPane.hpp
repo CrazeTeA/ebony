@@ -1,6 +1,7 @@
 #pragma once
 #include "Archive.hpp"
 #include <QChar>
+#include <QElapsedTimer>
 #include <QFrame>
 #include <QFutureWatcher>
 #include <QHash>
@@ -56,6 +57,7 @@ public:
   QStringList selectedPaths() const; // selected items (or the current one if nothing is selected)
   QString summary() const { return summary_; }
   void setCompact(bool on);
+  void applyViewOptions(); // icon size of the grid, columns of the list (Settings: view/iconSize, view/listStyle)
   void setGridMode(bool on);
   void setVimMode(bool on); // vim letters (hjkl, gg, G, v, Space) only while it is on
   void setActive(bool on);
@@ -177,6 +179,8 @@ private:
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
   bool gridMode_ = false;
+  bool compact_ = false;       // narrow window: the Size and Date columns are hidden
+  QElapsedTimer clickOpened_;  // a single click has just opened an item (see openIndex)
   QTimer *bgTimer_ = nullptr;
   bool gitDirty_ = false;
   bool sizesDirty_ = false;

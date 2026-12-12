@@ -91,12 +91,12 @@
 <context>
     <name>Banner</name>
     <message>
-        <location filename="../src/Banner.cpp" line="15" />
+        <location filename="../src/Banner.cpp" line="16" />
         <source>Cancel (Esc)</source>
         <translation>Abbrechen (Esc)</translation>
     </message>
     <message>
-        <location filename="../src/Banner.cpp" line="81" />
+        <location filename="../src/Banner.cpp" line="87" />
         <source> (Enter)</source>
         <translation> (Enter)</translation>
     </message>
@@ -104,7 +104,7 @@
 <context>
     <name>CommandPalette</name>
     <message>
-        <location filename="../src/CommandPalette.cpp" line="15" />
+        <location filename="../src/CommandPalette.cpp" line="16" />
         <source>Type a command…</source>
         <translation>Befehl eingeben …</translation>
     </message>
@@ -229,340 +229,341 @@
 <context>
     <name>FileSystemPane</name>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="631" />
+        <location filename="../src/FileSystemPane.cpp" line="645" />
         <source>Search</source>
         <translation>Suche</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="650" />
+        <location filename="../src/FileSystemPane.cpp" line="664" />
         <source>Trash</source>
         <translation>Papierkorb</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="652" />
-        <location filename="../src/FileSystemPane.cpp" line="1609" />
+        <location filename="../src/FileSystemPane.cpp" line="666" />
+        <location filename="../src/FileSystemPane.cpp" line="1650" />
         <source>Restore</source>
         <translation>Wiederherstellen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="653" />
-        <location filename="../src/FileSystemPane.cpp" line="1681" />
-        <location filename="../src/FileSystemPane.cpp" line="2178" />
+        <location filename="../src/FileSystemPane.cpp" line="667" />
+        <location filename="../src/FileSystemPane.cpp" line="1722" />
+        <location filename="../src/FileSystemPane.cpp" line="2219" />
         <source>Delete permanently</source>
         <translation>Endgültig löschen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="858" />
-        <location filename="../src/FileSystemPane.cpp" line="1664" />
-        <location filename="../src/FileSystemPane.cpp" line="2137" />
+        <location filename="../src/FileSystemPane.cpp" line="872" />
+        <location filename="../src/FileSystemPane.cpp" line="1705" />
+        <location filename="../src/FileSystemPane.cpp" line="2178" />
         <source>Extract to…</source>
         <translation>Entpacken nach …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="984" />
+        <location filename="../src/FileSystemPane.cpp" line="998" />
         <source>Items: %1</source>
         <translation>Elemente: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="986" />
+        <location filename="../src/FileSystemPane.cpp" line="1000" />
         <source>Selected: %1 (%2)</source>
         <translation>Ausgewählt: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1035" />
-        <location filename="../src/FileSystemPane.cpp" line="1556" />
-        <location filename="../src/FileSystemPane.cpp" line="1688" />
-        <location filename="../src/FileSystemPane.cpp" line="1700" />
+        <location filename="../src/FileSystemPane.cpp" line="1049" />
+        <location filename="../src/FileSystemPane.cpp" line="1597" />
+        <location filename="../src/FileSystemPane.cpp" line="1729" />
+        <location filename="../src/FileSystemPane.cpp" line="1741" />
         <source>New folder</source>
         <translation>Neuer Ordner</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1038" />
+        <location filename="../src/FileSystemPane.cpp" line="1052" />
         <source>New folder %1</source>
         <translation>Neuer Ordner %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1053" />
-        <location filename="../src/FileSystemPane.cpp" line="1689" />
-        <location filename="../src/FileSystemPane.cpp" line="1701" />
+        <location filename="../src/FileSystemPane.cpp" line="1067" />
+        <location filename="../src/FileSystemPane.cpp" line="1730" />
+        <location filename="../src/FileSystemPane.cpp" line="1742" />
         <source>New file</source>
         <translation>Neue Datei</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1055" />
+        <location filename="../src/FileSystemPane.cpp" line="1069" />
         <source>New file %1</source>
         <translation>Neue Datei %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1059" />
+        <location filename="../src/FileSystemPane.cpp" line="1073" />
         <source>Could not create file: %1</source>
         <translation>Datei konnte nicht erstellt werden: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1103" />
-        <location filename="../src/FileSystemPane.cpp" line="1644" />
+        <location filename="../src/FileSystemPane.cpp" line="1117" />
+        <location filename="../src/FileSystemPane.cpp" line="1685" />
         <source>Move to…</source>
         <translation>Verschieben nach …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1103" />
-        <location filename="../src/FileSystemPane.cpp" line="1643" />
+        <location filename="../src/FileSystemPane.cpp" line="1117" />
+        <location filename="../src/FileSystemPane.cpp" line="1684" />
         <source>Copy to…</source>
         <translation>Kopieren nach …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1122" />
+        <location filename="../src/FileSystemPane.cpp" line="1136" />
         <source>Nothing to do</source>
         <translation>Nichts zu tun</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1132" />
+        <location filename="../src/FileSystemPane.cpp" line="1146" />
         <source>Choose application</source>
         <translation>Anwendung auswählen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1137" />
+        <location filename="../src/FileSystemPane.cpp" line="1151" />
         <source>Could not start %1</source>
         <translation>%1 konnte nicht gestartet werden</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1205" />
+        <location filename="../src/FileSystemPane.cpp" line="1241" />
         <source>Vim keys</source>
         <translation>Vim-Tasten</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1207" />
+        <location filename="../src/FileSystemPane.cpp" line="1243" />
         <source>&lt;table cellspacing='6'&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;j / k&lt;/b&gt;&lt;/td&gt;&lt;td&gt;down / up (5j: five rows)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;h, l&lt;/b&gt;&lt;/td&gt;&lt;td&gt;parent folder / open&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;gg, G&lt;/b&gt;&lt;/td&gt;&lt;td&gt;first / last (12G: row 12)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Space&lt;/b&gt;&lt;/td&gt;&lt;td&gt;mark and go down&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;v&lt;/b&gt;&lt;/td&gt;&lt;td&gt;visual range&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;yy, 3yy&lt;/b&gt;&lt;/td&gt;&lt;td&gt;copy&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;dd, 3dd&lt;/b&gt;&lt;/td&gt;&lt;td&gt;cut&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;p&lt;/b&gt;&lt;/td&gt;&lt;td&gt;paste here&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Esc&lt;/b&gt;&lt;/td&gt;&lt;td&gt;cancel / clear marks&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;/&lt;/b&gt;&lt;/td&gt;&lt;td&gt;search&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Del&lt;/b&gt;&lt;/td&gt;&lt;td&gt;move to trash&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Home&lt;/b&gt;&lt;/td&gt;&lt;td&gt;vim mode on / off&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</source>
         <translation>&lt;table cellspacing='6'&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;j / k&lt;/b&gt;&lt;/td&gt;&lt;td&gt;runter / hoch (5j: fünf Zeilen)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;h, l&lt;/b&gt;&lt;/td&gt;&lt;td&gt;übergeordneter Ordner / öffnen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;gg, G&lt;/b&gt;&lt;/td&gt;&lt;td&gt;erste / letzte (12G: Zeile 12)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Space&lt;/b&gt;&lt;/td&gt;&lt;td&gt;markieren und runter&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;v&lt;/b&gt;&lt;/td&gt;&lt;td&gt;visueller Bereich&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;yy, 3yy&lt;/b&gt;&lt;/td&gt;&lt;td&gt;kopieren&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;dd, 3dd&lt;/b&gt;&lt;/td&gt;&lt;td&gt;ausschneiden&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;p&lt;/b&gt;&lt;/td&gt;&lt;td&gt;hier einfügen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Esc&lt;/b&gt;&lt;/td&gt;&lt;td&gt;abbrechen / Markierungen löschen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;/&lt;/b&gt;&lt;/td&gt;&lt;td&gt;suchen&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Del&lt;/b&gt;&lt;/td&gt;&lt;td&gt;in den Papierkorb&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Home&lt;/b&gt;&lt;/td&gt;&lt;td&gt;Vim-Modus an / aus&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1430" />
+        <location filename="../src/FileSystemPane.cpp" line="1471" />
         <source>Search in %1</source>
         <translation>In %1 suchen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1503" />
+        <location filename="../src/FileSystemPane.cpp" line="1544" />
         <source>No results</source>
         <translation>Keine Ergebnisse</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1504" />
+        <location filename="../src/FileSystemPane.cpp" line="1545" />
         <source>%1 results</source>
         <translation>%1 Ergebnisse</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1505" />
+        <location filename="../src/FileSystemPane.cpp" line="1546" />
         <source>%1 entries searched</source>
         <translation>%1 Einträge durchsucht</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1508" />
+        <location filename="../src/FileSystemPane.cpp" line="1549" />
         <source>indexing…</source>
         <translation>Indizierung …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1597" />
+        <location filename="../src/FileSystemPane.cpp" line="1638" />
         <source>Path copied</source>
         <translation>Pfad kopiert</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1597" />
+        <location filename="../src/FileSystemPane.cpp" line="1638" />
         <source>Paths copied: %1</source>
         <translation>Pfade kopiert: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1607" />
-        <location filename="../src/FileSystemPane.cpp" line="2132" />
+        <location filename="../src/FileSystemPane.cpp" line="1648" />
+        <location filename="../src/FileSystemPane.cpp" line="2173" />
         <source>Open</source>
         <translation>Öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1607" />
+        <location filename="../src/FileSystemPane.cpp" line="1648" />
         <source>Enter</source>
         <translation>Enter</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1613" />
+        <location filename="../src/FileSystemPane.cpp" line="1654" />
         <source>Open with</source>
         <translation>Öffnen mit</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1629" />
+        <location filename="../src/FileSystemPane.cpp" line="1670" />
         <source>Other application…</source>
         <translation>Andere Anwendung …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1632" />
-        <location filename="../src/FileSystemPane.cpp" line="1716" />
+        <location filename="../src/FileSystemPane.cpp" line="1673" />
+        <location filename="../src/FileSystemPane.cpp" line="1757" />
         <source>Open in new tab</source>
         <translation>In neuem Tab öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1633" />
+        <location filename="../src/FileSystemPane.cpp" line="1674" />
         <source>Open in other pane</source>
         <translation>In anderem Bereich öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1634" />
-        <location filename="../src/FileSystemPane.cpp" line="1710" />
+        <location filename="../src/FileSystemPane.cpp" line="1675" />
+        <location filename="../src/FileSystemPane.cpp" line="1751" />
         <source>Open in new window</source>
         <translation>In neuem Fenster öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1637" />
+        <location filename="../src/FileSystemPane.cpp" line="1678" />
         <source>Open in terminal</source>
         <translation>Im Terminal öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1640" />
+        <location filename="../src/FileSystemPane.cpp" line="1681" />
         <source>Cut</source>
         <translation>Ausschneiden</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1641" />
+        <location filename="../src/FileSystemPane.cpp" line="1682" />
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1642" />
-        <location filename="../src/FileSystemPane.cpp" line="1703" />
+        <location filename="../src/FileSystemPane.cpp" line="1683" />
+        <location filename="../src/FileSystemPane.cpp" line="1744" />
         <source>Paste</source>
         <translation>Einfügen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1646" />
+        <location filename="../src/FileSystemPane.cpp" line="1687" />
         <source>Archive</source>
         <translation>Archiv</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1657" />
-        <location filename="../src/FileSystemPane.cpp" line="2159" />
+        <location filename="../src/FileSystemPane.cpp" line="1698" />
+        <location filename="../src/FileSystemPane.cpp" line="2200" />
         <source>Open in %1</source>
         <translation>In %1 öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1660" />
+        <location filename="../src/FileSystemPane.cpp" line="1701" />
         <source>Extract each to its own folder</source>
         <translation>Jeden in einen eigenen Ordner entpacken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1660" />
+        <location filename="../src/FileSystemPane.cpp" line="1701" />
         <source>Extract to "%1/"</source>
         <translation>Nach „%1/“ entpacken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1662" />
+        <location filename="../src/FileSystemPane.cpp" line="1703" />
         <source>Extract here</source>
         <translation>Hier entpacken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1669" />
+        <location filename="../src/FileSystemPane.cpp" line="1710" />
         <source>Compress to %1</source>
         <translation>Als %1 komprimieren</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1672" />
+        <location filename="../src/FileSystemPane.cpp" line="1713" />
         <source>Compress…</source>
         <translation>Komprimieren …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1675" />
+        <location filename="../src/FileSystemPane.cpp" line="1716" />
         <source>Rename</source>
         <translation>Umbenennen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1676" />
+        <location filename="../src/FileSystemPane.cpp" line="1717" />
         <source>Copy path</source>
         <translation>Pfad kopieren</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1679" />
+        <location filename="../src/FileSystemPane.cpp" line="1720" />
         <source>Move to trash</source>
         <translation>In den Papierkorb verschieben</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1686" />
+        <location filename="../src/FileSystemPane.cpp" line="1727" />
         <source>This folder</source>
         <translation>Dieser Ordner</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1690" />
-        <location filename="../src/FileSystemPane.cpp" line="1706" />
+        <location filename="../src/FileSystemPane.cpp" line="1731" />
+        <location filename="../src/FileSystemPane.cpp" line="1747" />
         <source>Select all</source>
         <translation>Alles auswählen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1692" />
-        <location filename="../src/FileSystemPane.cpp" line="1707" />
+        <location filename="../src/FileSystemPane.cpp" line="1733" />
+        <location filename="../src/FileSystemPane.cpp" line="1748" />
         <source>Search in this folder</source>
         <translation>In diesem Ordner suchen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1693" />
-        <location filename="../src/FileSystemPane.cpp" line="1709" />
+        <location filename="../src/FileSystemPane.cpp" line="1734" />
+        <location filename="../src/FileSystemPane.cpp" line="1750" />
         <source>Open terminal here</source>
         <translation>Terminal hier öffnen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1694" />
-        <location filename="../src/FileSystemPane.cpp" line="1704" />
+        <location filename="../src/FileSystemPane.cpp" line="1735" />
+        <location filename="../src/FileSystemPane.cpp" line="1745" />
         <source>Paste as symlinks</source>
         <translation>Als symbolische Links einfügen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1695" />
-        <location filename="../src/FileSystemPane.cpp" line="1714" />
+        <location filename="../src/FileSystemPane.cpp" line="1736" />
+        <location filename="../src/FileSystemPane.cpp" line="1755" />
         <source>Bookmark this folder</source>
         <translation>Ordner als Lesezeichen merken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1697" />
-        <location filename="../src/FileSystemPane.cpp" line="1718" />
+        <location filename="../src/FileSystemPane.cpp" line="1738" />
+        <location filename="../src/FileSystemPane.cpp" line="1759" />
         <source>Copy folder path</source>
         <translation>Ordnerpfad kopieren</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1698" />
+        <location filename="../src/FileSystemPane.cpp" line="1739" />
         <source>Folder properties</source>
         <translation>Ordnereigenschaften</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1719" />
+        <location filename="../src/FileSystemPane.cpp" line="1724" />
+        <location filename="../src/FileSystemPane.cpp" line="1760" />
         <source>Properties</source>
         <translation>Eigenschaften</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2039" />
+        <location filename="../src/FileSystemPane.cpp" line="2080" />
         <source>Selection kept</source>
         <translation>Auswahl beibehalten</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2048" />
+        <location filename="../src/FileSystemPane.cpp" line="2089" />
         <source>Visual selection: j / k, Esc to cancel</source>
         <translation>Visuelle Auswahl: j / k, Esc zum Abbrechen</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2136" />
+        <location filename="../src/FileSystemPane.cpp" line="2177" />
         <source>Extract selected to…</source>
         <translation>Auswahl entpacken nach …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2143" />
+        <location filename="../src/FileSystemPane.cpp" line="2184" />
         <source>Extract selected here</source>
         <translation>Auswahl hier entpacken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2148" />
+        <location filename="../src/FileSystemPane.cpp" line="2189" />
         <source>Extract all to "%1/"</source>
         <translation>Alles nach „%1/“ entpacken</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2151" />
+        <location filename="../src/FileSystemPane.cpp" line="2192" />
         <source>Extract all to…</source>
         <translation>Alles entpacken nach …</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2178" />
+        <location filename="../src/FileSystemPane.cpp" line="2219" />
         <source>Empty trash</source>
         <translation>Papierkorb leeren</translation>
     </message>
@@ -638,419 +639,419 @@
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/MainWindow.cpp" line="361" />
+        <location filename="../src/MainWindow.cpp" line="366" />
         <source>Open</source>
         <translation>Öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="365" />
+        <location filename="../src/MainWindow.cpp" line="370" />
         <source>Open in new tab</source>
         <translation>In neuem Tab öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="369" />
+        <location filename="../src/MainWindow.cpp" line="374" />
         <source>Open in other pane</source>
         <translation>In anderem Bereich öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="378" />
-        <location filename="../src/MainWindow.cpp" line="1455" />
+        <location filename="../src/MainWindow.cpp" line="383" />
+        <location filename="../src/MainWindow.cpp" line="1466" />
         <source>Open terminal here</source>
         <translation>Terminal hier öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="380" />
+        <location filename="../src/MainWindow.cpp" line="385" />
         <source>Copy path</source>
         <translation>Pfad kopieren</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="382" />
+        <location filename="../src/MainWindow.cpp" line="387" />
         <source>Path copied</source>
         <translation>Pfad kopiert</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="385" />
+        <location filename="../src/MainWindow.cpp" line="390" />
         <source>Remove bookmark</source>
         <translation>Lesezeichen entfernen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="390" />
+        <location filename="../src/MainWindow.cpp" line="395" />
         <source>Bookmark removed</source>
         <translation>Lesezeichen entfernt</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="395" />
+        <location filename="../src/MainWindow.cpp" line="400" />
         <source>Move folder to trash…</source>
         <translation>Ordner in den Papierkorb verschieben …</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="440" />
+        <location filename="../src/MainWindow.cpp" line="446" />
         <source>Theme · click or %1 for next</source>
         <translation>Design · klicken oder %1 für das nächste</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="510" />
+        <location filename="../src/MainWindow.cpp" line="522" />
         <source>Nothing to do</source>
         <translation>Nichts zu tun</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="512" />
+        <location filename="../src/MainWindow.cpp" line="524" />
         <source>  ·  Errors: %1 (%2)</source>
         <translation>  ·  Fehler: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="654" />
+        <location filename="../src/MainWindow.cpp" line="668" />
         <source>Vim mode on</source>
         <translation>Vim-Modus an</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="654" />
+        <location filename="../src/MainWindow.cpp" line="668" />
         <source>Vim mode off</source>
         <translation>Vim-Modus aus</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="685" />
+        <location filename="../src/MainWindow.cpp" line="699" />
         <source>Restart Ebony to change the language?</source>
         <translation>Ebony neu starten, um die Sprache zu ändern?</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="685" />
+        <location filename="../src/MainWindow.cpp" line="699" />
         <source>Restart</source>
         <translation>Neu starten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="709" />
+        <location filename="../src/MainWindow.cpp" line="723" />
         <source>Theme: </source>
         <translation>Design: </translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="709" />
+        <location filename="../src/MainWindow.cpp" line="723" />
         <source>current</source>
         <translation>aktuell</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="812" />
+        <location filename="../src/MainWindow.cpp" line="826" />
         <source>Can't close the last tab</source>
         <translation>Der letzte Tab kann nicht geschlossen werden</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="819" />
+        <location filename="../src/MainWindow.cpp" line="833" />
         <source>No closed tabs</source>
         <translation>Keine geschlossenen Tabs</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="877" />
+        <location filename="../src/MainWindow.cpp" line="891" />
         <source>No terminal found. Set "terminal" in ~/.config/ebony/ebony.conf</source>
         <translation>Kein Terminal gefunden. „terminal“ in ~/.config/ebony/ebony.conf festlegen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="957" />
+        <location filename="../src/MainWindow.cpp" line="971" />
         <source>Bookmark removed: %1</source>
         <translation>Lesezeichen entfernt: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="960" />
+        <location filename="../src/MainWindow.cpp" line="974" />
         <source>Bookmark added: %1</source>
         <translation>Lesezeichen hinzugefügt: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="976" />
+        <location filename="../src/MainWindow.cpp" line="987" />
         <source>Recent: </source>
         <translation>Zuletzt: </translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="977" />
+        <location filename="../src/MainWindow.cpp" line="988" />
         <source>recent</source>
         <translation>zuletzt</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1014" />
+        <location filename="../src/MainWindow.cpp" line="1025" />
         <source>Cut: %1</source>
         <translation>Ausgeschnitten: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1014" />
+        <location filename="../src/MainWindow.cpp" line="1025" />
         <source>Copied to clipboard: %1</source>
         <translation>In die Zwischenablage kopiert: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1022" />
+        <location filename="../src/MainWindow.cpp" line="1033" />
         <source>Clipboard is empty</source>
         <translation>Zwischenablage ist leer</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1031" />
+        <location filename="../src/MainWindow.cpp" line="1042" />
         <source>No local files on the clipboard</source>
         <translation>Keine lokalen Dateien in der Zwischenablage</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1068" />
-        <location filename="../src/MainWindow.cpp" line="1078" />
+        <location filename="../src/MainWindow.cpp" line="1079" />
+        <location filename="../src/MainWindow.cpp" line="1089" />
         <source>%1 items</source>
         <translation>%1 Elemente</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1069" />
-        <location filename="../src/MainWindow.cpp" line="1102" />
+        <location filename="../src/MainWindow.cpp" line="1080" />
+        <location filename="../src/MainWindow.cpp" line="1113" />
         <source>Delete %1 permanently? This cannot be undone.</source>
         <translation>%1 endgültig löschen? Das kann nicht rückgängig gemacht werden.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1069" />
-        <location filename="../src/MainWindow.cpp" line="1102" />
+        <location filename="../src/MainWindow.cpp" line="1080" />
+        <location filename="../src/MainWindow.cpp" line="1113" />
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1070" />
+        <location filename="../src/MainWindow.cpp" line="1081" />
         <source>Deleting…</source>
         <translation>Wird gelöscht …</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1070" />
-        <location filename="../src/MainWindow.cpp" line="1474" />
+        <location filename="../src/MainWindow.cpp" line="1081" />
+        <location filename="../src/MainWindow.cpp" line="1485" />
         <source>Deleted: %1</source>
         <translation>Gelöscht: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1089" />
-        <location filename="../src/MainWindow.cpp" line="1169" />
-        <location filename="../src/MainWindow.cpp" line="1238" />
+        <location filename="../src/MainWindow.cpp" line="1100" />
+        <location filename="../src/MainWindow.cpp" line="1180" />
+        <location filename="../src/MainWindow.cpp" line="1249" />
         <source>Moving to trash…</source>
         <translation>Wird in den Papierkorb verschoben …</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1089" />
-        <location filename="../src/MainWindow.cpp" line="1169" />
-        <location filename="../src/MainWindow.cpp" line="1238" />
+        <location filename="../src/MainWindow.cpp" line="1100" />
+        <location filename="../src/MainWindow.cpp" line="1180" />
+        <location filename="../src/MainWindow.cpp" line="1249" />
         <source>Moved to trash: %1</source>
         <translation>In den Papierkorb verschoben: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1097" />
-        <location filename="../src/MainWindow.cpp" line="1161" />
+        <location filename="../src/MainWindow.cpp" line="1108" />
+        <location filename="../src/MainWindow.cpp" line="1172" />
         <source>Move folder "%1" to the trash?</source>
         <translation>Ordner „%1“ in den Papierkorb verschieben?</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1098" />
+        <location filename="../src/MainWindow.cpp" line="1109" />
         <source>Move %1 to the trash? Folders are included.</source>
         <translation>%1 in den Papierkorb verschieben? Ordner sind eingeschlossen.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1099" />
-        <location filename="../src/MainWindow.cpp" line="1161" />
-        <location filename="../src/MainWindow.cpp" line="1457" />
+        <location filename="../src/MainWindow.cpp" line="1110" />
+        <location filename="../src/MainWindow.cpp" line="1172" />
+        <location filename="../src/MainWindow.cpp" line="1468" />
         <source>Move to trash</source>
         <translation>In den Papierkorb verschieben</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1255" />
+        <location filename="../src/MainWindow.cpp" line="1266" />
         <source>Another operation is still running</source>
         <translation>Ein anderer Vorgang läuft noch</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1275" />
+        <location filename="../src/MainWindow.cpp" line="1286" />
         <source>Places</source>
         <translation>Orte</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1290" />
+        <location filename="../src/MainWindow.cpp" line="1301" />
         <source>Videos</source>
         <translation>Videos</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1299" />
+        <location filename="../src/MainWindow.cpp" line="1310" />
         <source>Bookmarks</source>
         <translation>Lesezeichen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1306" />
+        <location filename="../src/MainWindow.cpp" line="1317" />
         <source>Drives</source>
         <translation>Laufwerke</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1311" />
+        <location filename="../src/MainWindow.cpp" line="1322" />
         <source>System</source>
         <translation>System</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1312" />
+        <location filename="../src/MainWindow.cpp" line="1323" />
         <source>Root</source>
         <translation>Root</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1316" />
+        <location filename="../src/MainWindow.cpp" line="1327" />
         <source>Trash</source>
         <translation>Papierkorb</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1333" />
+        <location filename="../src/MainWindow.cpp" line="1344" />
         <source>Go to: </source>
         <translation>Gehe zu: </translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1334" />
+        <location filename="../src/MainWindow.cpp" line="1345" />
         <source>bookmark</source>
         <translation>Lesezeichen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1409" />
+        <location filename="../src/MainWindow.cpp" line="1420" />
         <source>Toggle dual pane</source>
         <translation>Zweispaltenansicht umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1411" />
+        <location filename="../src/MainWindow.cpp" line="1422" />
         <source>Toggle grid/list view</source>
         <translation>Raster-/Listenansicht umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1413" />
+        <location filename="../src/MainWindow.cpp" line="1424" />
         <source>Toggle preview</source>
         <translation>Vorschau umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1415" />
+        <location filename="../src/MainWindow.cpp" line="1426" />
         <source>Toggle sidebar</source>
         <translation>Seitenleiste umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1417" />
+        <location filename="../src/MainWindow.cpp" line="1428" />
         <source>Focus sidebar</source>
         <translation>Seitenleiste fokussieren</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1422" />
+        <location filename="../src/MainWindow.cpp" line="1433" />
         <source>Switch theme</source>
         <translation>Design wechseln</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1424" />
+        <location filename="../src/MainWindow.cpp" line="1435" />
         <source>Toggle vim mode</source>
         <translation>Vim-Modus umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1426" />
+        <location filename="../src/MainWindow.cpp" line="1437" />
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1428" />
+        <location filename="../src/MainWindow.cpp" line="1439" />
         <source>Go to parent directory</source>
         <translation>Zum übergeordneten Ordner</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1430" />
+        <location filename="../src/MainWindow.cpp" line="1441" />
         <source>Back</source>
         <translation>Zurück</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1431" />
+        <location filename="../src/MainWindow.cpp" line="1442" />
         <source>Forward</source>
         <translation>Vor</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1433" />
+        <location filename="../src/MainWindow.cpp" line="1444" />
         <source>Toggle bookmark for this folder</source>
         <translation>Lesezeichen für diesen Ordner umschalten</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1435" />
+        <location filename="../src/MainWindow.cpp" line="1446" />
         <source>Search in this folder</source>
         <translation>In diesem Ordner suchen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1437" />
+        <location filename="../src/MainWindow.cpp" line="1448" />
         <source>New tab</source>
         <translation>Neuer Tab</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1438" />
+        <location filename="../src/MainWindow.cpp" line="1449" />
         <source>Close tab</source>
         <translation>Tab schließen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1440" />
+        <location filename="../src/MainWindow.cpp" line="1451" />
         <source>Reopen closed tab</source>
         <translation>Geschlossenen Tab wieder öffnen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1442" />
+        <location filename="../src/MainWindow.cpp" line="1453" />
         <source>Next tab</source>
         <translation>Nächster Tab</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1443" />
+        <location filename="../src/MainWindow.cpp" line="1454" />
         <source>Previous tab</source>
         <translation>Vorheriger Tab</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1445" />
+        <location filename="../src/MainWindow.cpp" line="1456" />
         <source>Copy</source>
         <translation>Kopieren</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1446" />
+        <location filename="../src/MainWindow.cpp" line="1457" />
         <source>Cut</source>
         <translation>Ausschneiden</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1447" />
+        <location filename="../src/MainWindow.cpp" line="1458" />
         <source>Paste</source>
         <translation>Einfügen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1448" />
+        <location filename="../src/MainWindow.cpp" line="1459" />
         <source>Paste as symlinks</source>
         <translation>Als symbolische Links einfügen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1449" />
+        <location filename="../src/MainWindow.cpp" line="1460" />
         <source>Rename</source>
         <translation>Umbenennen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1450" />
+        <location filename="../src/MainWindow.cpp" line="1461" />
         <source>New folder</source>
         <translation>Neuer Ordner</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1452" />
+        <location filename="../src/MainWindow.cpp" line="1463" />
         <source>New file</source>
         <translation>Neue Datei</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1453" />
+        <location filename="../src/MainWindow.cpp" line="1464" />
         <source>Select all</source>
         <translation>Alles auswählen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1458" />
+        <location filename="../src/MainWindow.cpp" line="1469" />
         <source>Delete permanently</source>
         <translation>Endgültig löschen</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1469" />
+        <location filename="../src/MainWindow.cpp" line="1480" />
         <source>Restoring…</source>
         <translation>Wird wiederhergestellt …</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1469" />
+        <location filename="../src/MainWindow.cpp" line="1480" />
         <source>Restored: %1</source>
         <translation>Wiederhergestellt: %1</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1473" />
+        <location filename="../src/MainWindow.cpp" line="1484" />
         <source>Empty the trash? Everything in it will be deleted permanently.</source>
         <translation>Papierkorb leeren? Alles darin wird endgültig gelöscht.</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1473" />
+        <location filename="../src/MainWindow.cpp" line="1484" />
         <source>Empty trash</source>
         <translation>Papierkorb leeren</translation>
     </message>
     <message>
-        <location filename="../src/MainWindow.cpp" line="1474" />
+        <location filename="../src/MainWindow.cpp" line="1485" />
         <source>Emptying the trash…</source>
         <translation>Papierkorb wird geleert …</translation>
     </message>
@@ -1584,7 +1585,7 @@
     </message>
     <message>
         <location filename="../src/Settings.cpp" line="59" />
-        <location filename="../src/Settings.cpp" line="103" />
+        <location filename="../src/Settings.cpp" line="113" />
         <source>System</source>
         <translation>System</translation>
     </message>
@@ -1674,7 +1675,9 @@
     <message>
         <location filename="../src/Settings.cpp" line="75" />
         <location filename="../src/Settings.cpp" line="77" />
-        <location filename="../src/Settings.cpp" line="79" />
+        <location filename="../src/Settings.cpp" line="81" />
+        <location filename="../src/Settings.cpp" line="85" />
+        <location filename="../src/Settings.cpp" line="87" />
         <source>Layout</source>
         <translation>Layout</translation>
     </message>
@@ -1690,211 +1693,267 @@
     </message>
     <message>
         <location filename="../src/Settings.cpp" line="77" />
+        <source>Icon size</source>
+        <translation>Symbolgröße</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="78" />
+        <source>In the icon view.</source>
+        <translation>In der Symbolansicht.</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="80" />
+        <source>Small</source>
+        <translation>Klein</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="80" />
+        <source>Medium</source>
+        <translation>Mittel</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="80" />
+        <source>Large</source>
+        <translation>Groß</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="81" />
+        <source>List columns</source>
+        <translation>Spalten der Liste</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="82" />
+        <source>Details show size and date next to the name.</source>
+        <translation>„Details“ zeigt Größe und Datum neben dem Namen.</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="84" />
+        <source>Details</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="84" />
+        <source>Names only</source>
+        <translation>Nur Namen</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="85" />
         <source>Preview panel</source>
         <translation>Vorschaubereich</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="78" />
+        <location filename="../src/Settings.cpp" line="86" />
         <source>It hides itself in narrow windows.</source>
         <translation>In schmalen Fenstern blendet sie sich selbst aus.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="79" />
+        <location filename="../src/Settings.cpp" line="87" />
         <source>Sidebar</source>
         <translation>Seitenleiste</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="81" />
-        <location filename="../src/Settings.cpp" line="83" />
+        <location filename="../src/Settings.cpp" line="89" />
+        <location filename="../src/Settings.cpp" line="91" />
         <source>General</source>
         <translation>Allgemein</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="81" />
+        <location filename="../src/Settings.cpp" line="89" />
         <source>Animations</source>
         <translation>Animationen</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="82" />
+        <location filename="../src/Settings.cpp" line="90" />
         <source>Master switch. Off: everything appears at once.</source>
         <translation>Hauptschalter. Aus: Alles erscheint sofort.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="83" />
+        <location filename="../src/Settings.cpp" line="91" />
         <source>Speed</source>
         <translation>Geschwindigkeit</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="85" />
+        <location filename="../src/Settings.cpp" line="93" />
         <source>Fast</source>
         <translation>Schnell</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="85" />
+        <location filename="../src/Settings.cpp" line="93" />
         <source>Normal</source>
         <translation>Normal</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="85" />
+        <location filename="../src/Settings.cpp" line="93" />
         <source>Slow</source>
         <translation>Langsam</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="86" />
-        <location filename="../src/Settings.cpp" line="88" />
+        <location filename="../src/Settings.cpp" line="94" />
+        <location filename="../src/Settings.cpp" line="96" />
         <source>Cards</source>
         <translation>Karten</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="86" />
+        <location filename="../src/Settings.cpp" line="94" />
         <source>Animate cards</source>
         <translation>Karten animieren</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="87" />
+        <location filename="../src/Settings.cpp" line="95" />
         <source>Settings, compress and other cards fade in and out.</source>
         <translation>Karten für Einstellungen, Komprimieren und andere blenden weich ein und aus.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="88" />
+        <location filename="../src/Settings.cpp" line="96" />
         <source>Card style</source>
         <translation>Kartenstil</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="90" />
+        <location filename="../src/Settings.cpp" line="98" />
         <source>Fade and rise</source>
         <translation>Einblenden und Anheben</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="90" />
+        <location filename="../src/Settings.cpp" line="98" />
         <source>Fade</source>
         <translation>Einblenden</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="91" />
+        <location filename="../src/Settings.cpp" line="99" />
         <source>Theme</source>
         <translation>Design</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="92" />
+        <location filename="../src/Settings.cpp" line="100" />
         <source>Animate theme changes</source>
         <translation>Designwechsel animieren</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="92" />
+        <location filename="../src/Settings.cpp" line="100" />
         <source>The old look is wiped away by the new one.</source>
         <translation>Das alte Aussehen wird vom neuen weggewischt.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="94" />
-        <location filename="../src/Settings.cpp" line="96" />
-        <location filename="../src/Settings.cpp" line="98" />
+        <location filename="../src/Settings.cpp" line="102" />
+        <location filename="../src/Settings.cpp" line="104" />
+        <location filename="../src/Settings.cpp" line="106" />
+        <location filename="../src/Settings.cpp" line="108" />
         <source>List</source>
         <translation>Liste</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="94" />
+        <location filename="../src/Settings.cpp" line="102" />
         <source>Show hidden files</source>
         <translation>Versteckte Dateien anzeigen</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="95" />
+        <location filename="../src/Settings.cpp" line="103" />
         <source>Files and folders whose names start with a dot.</source>
         <translation>Dateien und Ordner, deren Name mit einem Punkt beginnt.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="96" />
+        <location filename="../src/Settings.cpp" line="104" />
         <source>Git status</source>
         <translation>Git-Status</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="97" />
+        <location filename="../src/Settings.cpp" line="105" />
         <source>Marks of changed files and the branch name in git folders.</source>
         <translation>Markierungen geänderter Dateien und der Branch-Name in Git-Ordnern.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="98" />
+        <location filename="../src/Settings.cpp" line="106" />
+        <source>Open with a single click</source>
+        <translation>Mit einem Klick öffnen</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="107" />
+        <source>A click opens a file or a folder. Ctrl or Shift + click selects.</source>
+        <translation>Ein Klick öffnet eine Datei oder einen Ordner. Strg oder Umschalt + Klick wählt aus.</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="108" />
         <source>Date format</source>
         <translation>Datumsformat</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="104" />
+        <location filename="../src/Settings.cpp" line="114" />
         <source>Archives</source>
         <translation>Archive</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="104" />
+        <location filename="../src/Settings.cpp" line="114" />
         <source>Open archives like folders</source>
         <translation>Archive wie Ordner öffnen</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="105" />
+        <location filename="../src/Settings.cpp" line="115" />
         <source>Enter on an archive shows its contents; otherwise the default program opens it.</source>
         <translation>Enter auf einem Archiv zeigt dessen Inhalt; sonst öffnet es das Standardprogramm.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="106" />
-        <location filename="../src/Settings.cpp" line="110" />
+        <location filename="../src/Settings.cpp" line="116" />
+        <location filename="../src/Settings.cpp" line="120" />
         <source>Safety</source>
         <translation>Sicherheit</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="106" />
+        <location filename="../src/Settings.cpp" line="116" />
         <source>Ask before moving to the trash</source>
         <translation>Vor dem Verschieben in den Papierkorb fragen</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="107" />
+        <location filename="../src/Settings.cpp" line="117" />
         <source>The trash can always be restored from.</source>
         <translation>Aus dem Papierkorb lässt sich immer wiederherstellen.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="109" />
+        <location filename="../src/Settings.cpp" line="119" />
         <source>Folders only</source>
         <translation>Nur Ordner</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="109" />
+        <location filename="../src/Settings.cpp" line="119" />
         <source>Always</source>
         <translation>Immer</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="109" />
+        <location filename="../src/Settings.cpp" line="119" />
         <source>Never</source>
         <translation>Nie</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="110" />
+        <location filename="../src/Settings.cpp" line="120" />
         <source>When a name is taken (paste)</source>
         <translation>Wenn der Name vergeben ist (Einfügen)</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="111" />
+        <location filename="../src/Settings.cpp" line="121" />
         <source>Keep both saves the new file as "name copy.ext".</source>
         <translation>„Beide behalten“ speichert die neue Datei als „name copy.ext“.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="112" />
+        <location filename="../src/Settings.cpp" line="122" />
         <source>Ask</source>
         <translation>Fragen</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="112" />
+        <location filename="../src/Settings.cpp" line="122" />
         <source>Keep both</source>
         <translation>Beide behalten</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="114" />
+        <location filename="../src/Settings.cpp" line="124" />
         <source>Vim</source>
         <translation>Vim</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="114" />
+        <location filename="../src/Settings.cpp" line="124" />
         <source>Vim mode</source>
         <translation>Vim-Modus</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="115" />
+        <location filename="../src/Settings.cpp" line="125" />
         <source>h j k l, gg, G, yy, dd, p, v, Space and counts like 5j. Press ? in the list for help.</source>
         <translation>h j k l, gg, G, yy, dd, p, v, Leertaste und Zähler wie 5j. In der Liste ? drücken für Hilfe.</translation>
     </message>

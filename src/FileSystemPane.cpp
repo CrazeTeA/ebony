@@ -319,15 +319,54 @@ private:
 class DimDelegate : public QStyledItemDelegate {
 public:
   DimDelegate(const QSet<QString> &cut, QObject *parent) : QStyledItemDelegate(parent), cut_(cut) {}
+
+  // The icons are drawn by Ebony itself (the same ones as in the list), so they are there even without an icon
+  // theme. The name goes under the icon; items cut to the clipboard are drawn dimmed.
   void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &idx) const override {
+    using namespace mango::theme;
+    const auto *proxy = qobject_cast<const QSortFilterProxyModel *>(idx.model());
+    const auto *fs = proxy != nullptr ? qobject_cast<const QFileSystemModel *>(proxy->sourceModel()) : nullptr;
+    const bool isDir = fs != nullptr && fs->isDir(proxy->mapToSource(idx));
+    const QString name = idx.data().toString();
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
     if (cut_.contains(idx.data(QFileSystemModel::FilePathRole).toString())) {
-      p->save();
       p->setOpacity(0.4);
-      QStyledItemDelegate::paint(p, o, idx);
-      p->restore();
-    } else {
-      QStyledItemDelegate::paint(p, o, idx);
     }
+    const QRect cell = o.rect.adjusted(2, 2, -2, -2);
+    const bool sel = (o.state & QStyle::State_Selected) != 0;
+    const bool hov = (o.state & QStyle::State_MouseOver) != 0;
+    if (sel || hov) {
+      p->setPen(Qt::NoPen);
+      p->setBrush(elevated);
+      p->drawRoundedRect(cell, metrics::radiusSmall, metrics::radiusSmall);
+    }
+    if (sel) {
+      p->setPen(QPen(accent, 1));
+      p->setBrush(Qt::NoBrush);
+      p->drawRoundedRect(cell.adjusted(0, 0, -1, -1), metrics::radiusSmall, metrics::radiusSmall);
+    }
+    const int side = std::max(16, o.decorationSize.width());
+    const QRect icon(cell.center().x() - side / 2, cell.top() + 4, side, side);
+    const auto kind =
+        isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
+    mango::icons::paint(p, kind, icon);
+    const QRect textRect(cell.left() + 3, icon.bottom() + 5, cell.width() - 6, cell.bottom() - icon.bottom() - 5);
+    const QFontMetrics fm = p->fontMetrics();
+    const int lines = std::max(1, textRect.height() / fm.lineSpacing());
+    p->setPen(isDir ? accent : text);
+    p->setClipRect(textRect);
+    p->drawText(textRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWrapAnywhere,
+                fm.elidedText(name, Qt::ElideMiddle, (textRect.width() - 2) * lines));
+    p->restore();
+  }
+
+  // Without this the size comes from the text only and the item is a thin strip inside its cell.
+  QSize sizeHint(const QStyleOptionViewItem &o, const QModelIndex &idx) const override {
+    if (const auto *lv = qobject_cast<const QListView *>(o.widget)) {
+      return lv->gridSize();
+    }
+    return QStyledItemDelegate::sizeHint(o, idx);
   }
 
 private:
@@ -470,6 +509,8 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
       view()->viewport()->update();
     } else if (key == QLatin1String("files/gitStatus")) {
       refreshGit();
+    } else if (key == QLatin1String("view/iconSize") || key == QLatin1String("view/listStyle")) {
+      applyViewOptions();
     }
   });
   model_->setNameFilterDisables(false);
@@ -541,6 +582,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   grid_->setResizeMode(QListView::Adjust);
   grid_->setGridSize({96, 84});
   grid_->setIconSize({40, 40});
+  applyViewOptions();
   grid_->setWordWrap(true);
   grid_->setMouseTracking(true);
   grid_->setSelectionMode(QAbstractItemView::ExtendedSelection);
@@ -559,6 +601,17 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
     v->installEventFilter(this);
     v->viewport()->installEventFilter(this); // the context menu event arrives at the viewport
     connect(v, &QAbstractItemView::activated, this, &FileSystemPane::openIndex);
+    connect(v, &QAbstractItemView::clicked, this, [this](const QModelIndex &i) {
+      if (not Settings::instance().flag(QStringLiteral("files/singleClick")) || pickerMode_ ||
+          (QGuiApplication::keyboardModifiers() & (Qt::ControlModifier | Qt::ShiftModifier)) != 0) {
+        return;
+      }
+      const QString p = pathAt(i);
+      if (not p.isEmpty()) {
+        clickOpened_.start();
+        activatePath(p, isDirAt(i));
+      }
+    });
     connect(v->selectionModel(), &QItemSelectionModel::currentChanged, this, [this](const QModelIndex &c) {
       if (c.isValid()) {
         emit currentFileChanged(pathAt(c));
@@ -1139,6 +1192,9 @@ void FileSystemPane::chooseApplication(const QStringList &paths) {
 }
 
 void FileSystemPane::openIndex(const QModelIndex &i) {
+  if (clickOpened_.isValid() && clickOpened_.elapsed() < QGuiApplication::styleHints()->mouseDoubleClickInterval()) {
+    return; // the second click of a double click: a single click has already opened the item
+  }
   const QString p = pathAt(i);
   if (!p.isEmpty()) {
     activatePath(p, isDirAt(i));
@@ -1163,8 +1219,27 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
 }
 
 void FileSystemPane::setCompact(bool on) {
-  tree_->setColumnHidden(1, on);
-  tree_->setColumnHidden(3, on);
+  compact_ = on;
+  applyViewOptions();
+}
+
+void FileSystemPane::applyViewOptions() {
+  const Settings &st = Settings::instance();
+  const QString size = st.text(QStringLiteral("view/iconSize"));
+  QSize icon(40, 40);
+  QSize cell(100, 92);
+  if (size == QLatin1String("small")) {
+    icon = QSize(24, 24);
+    cell = QSize(88, 76);
+  } else if (size == QLatin1String("large")) {
+    icon = QSize(64, 64);
+    cell = QSize(128, 116);
+  }
+  grid_->setIconSize(icon);
+  grid_->setGridSize(cell);
+  const bool hide = compact_ || st.text(QStringLiteral("view/listStyle")) == QLatin1String("names");
+  tree_->setColumnHidden(1, hide); // Size
+  tree_->setColumnHidden(3, hide); // Date Modified
 }
 
 void FileSystemPane::setGridMode(bool on) {
@@ -1394,6 +1469,11 @@ bool FileSystemPane::handleBandEvent(QEvent *e) {
         sm->select(hit, ((mods & Qt::ControlModifier) ? QItemSelectionModel::Toggle : QItemSelectionModel::ClearAndSelect) |
                             QItemSelectionModel::Rows);
         sm->setCurrentIndex(hit, QItemSelectionModel::NoUpdate);
+      if (Settings::instance().flag(QStringLiteral("files/singleClick")) && not pickerMode_ &&
+          (mods & (Qt::ControlModifier | Qt::ShiftModifier)) == 0) {
+        clickOpened_.start();
+        activatePath(hitPath, isDirAt(hit));
+      }
       } else if (!(mods & (Qt::ControlModifier | Qt::ShiftModifier))) {
         sm->clearSelection();
       }
