@@ -46,6 +46,14 @@ Kind kindForSuffix(const QString &s) {
 
 void paint(QPainter *p, Kind kind, const QRect &r) {
   using namespace mango::theme;
+  // Mono: every kind of file is drawn in one quiet color (folders and Home keep the accent).
+  const bool mono = iconStyle == IconStyle::Mono;
+  const QColor kBlue = mono ? textDim : mango::icons::kBlue;
+  const QColor kOrange = mono ? textDim : mango::icons::kOrange;
+  const QColor kYellow = mono ? textDim : mango::icons::kYellow;
+  const QColor kPurple = mono ? textDim : mango::icons::kPurple;
+  const QColor kPink = mono ? textDim : mango::icons::kPink;
+  const QColor kTeal = mono ? textDim : mango::icons::kTeal;
   p->save();
   p->setRenderHint(QPainter::Antialiasing);
   const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);

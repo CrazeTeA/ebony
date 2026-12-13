@@ -1,4 +1,5 @@
 #include "Theme.hpp"
+#include "Settings.hpp"
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QDebug>
@@ -6,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QFontDatabase>
 #include <QHash>
 #include <QMainWindow>
 #include <QPalette>
@@ -415,6 +417,22 @@ void ThemeManager::init() {
   connect(watcher_, &QFileSystemWatcher::directoryChanged, reloadTimer_, qOverload<>(&QTimer::start));
   connect(watcher_, &QFileSystemWatcher::fileChanged, reloadTimer_, qOverload<>(&QTimer::start));
 
+  // The font and icon options of the Settings card: the theme is applied again, a moment after the last change
+  // (a font name is typed letter by letter).
+  connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
+    if (!initialized_ || (key != QLatin1String("appearance/fontFamily") && key != QLatin1String("appearance/fontSize") &&
+                          key != QLatin1String("appearance/iconStyle"))) {
+      return;
+    }
+    static int generation = 0;
+    const int mine = ++generation;
+    QTimer::singleShot(300, this, [this, mine] {
+      if (mine == generation) {
+        applyTheme(current_, false);
+      }
+    });
+  });
+
   reload();
   const QSettings s;
   const QString saved = s.value(QStringLiteral("theme/name"), QStringLiteral("Ebony")).toString();
@@ -495,6 +513,10 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
   metrics::radiusSmall = t.radiusSmall;
   metrics::rowHeight = t.rowHeight;
   metrics::fontSize = t.fontSize;
+  const int userSize = Settings::instance().text(QStringLiteral("appearance/fontSize")).toInt(); // "theme" = 0
+  if (userSize >= 9 && userSize <= 24) {
+    metrics::fontSize = userSize; // the option of the Settings card wins over the theme
+  }
   displayFonts = t.fontDisplay;
 
   // Параметры виджетов: словарь целиком + готовые значения самых частых вариантов.
@@ -503,6 +525,12 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
                                                                                               : ProgressStyle::Smooth;
   iconStyle = prop(QStringLiteral("icons.style")).toLower() == QLatin1String("mono") ? IconStyle::Mono
                                                                                        : IconStyle::Color;
+  const QString userIcons = Settings::instance().text(QStringLiteral("appearance/iconStyle"));
+  if (userIcons == QLatin1String("mono")) {
+    iconStyle = IconStyle::Mono;
+  } else if (userIcons == QLatin1String("color")) {
+    iconStyle = IconStyle::Color;
+  }
   const QString rv = prop(QStringLiteral("reveal.style")).toLower();
   revealStyle = rv == QLatin1String("dots")   ? RevealStyle::Dots
                 : rv == QLatin1String("wipe") ? RevealStyle::Wipe
@@ -517,6 +545,16 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
   QFont f = defaultFont_;
   if (!t.fontUi.isEmpty()) {
     f.setFamilies(t.fontUi);
+  }
+  const QString wanted = Settings::instance().text(QStringLiteral("appearance/fontFamily")).trimmed();
+  if (!wanted.isEmpty()) {
+    const QStringList installed = QFontDatabase::families();
+    for (const QString &family : installed) {
+      if (family.compare(wanted, Qt::CaseInsensitive) == 0) { // a name that is not installed is ignored
+        f.setFamilies({family});
+        break;
+      }
+    }
   }
   QApplication::setFont(f);
   QApplication::setPalette(buildPalette());
