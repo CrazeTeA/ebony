@@ -547,13 +547,11 @@ MainWindow::MainWindow() {
   startup::mark("drives");
 
   // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
+  // The shortcut object exists also for an empty key: a key assigned later in the Settings card works at once.
   const auto bind = [this](const QString &action, auto fn) {
-    const QKeySequence k = keymap::get(action);
-    if (k.isEmpty()) {
-      return;
-    }
-    auto *s = new QShortcut(k, this);
+    auto *s = new QShortcut(keymap::get(action), this);
     s->setContext(Qt::ApplicationShortcut);
+    s->setProperty("keymapAction", action);
     connect(s, &QShortcut::activated, this, fn);
   };
   bind(QStringLiteral("palette"), [this] { palette_->openPalette(); });
@@ -586,6 +584,19 @@ MainWindow::MainWindow() {
   for (int i = 0; i < 9; ++i) {
     bind(QStringLiteral("tab%1").arg(i + 1), [this, i] { selectTab(i); });
   }
+
+  // A shortcut changed in the Settings card works at once.
+  connect(keymap::notifier(), &KeymapNotifier::changed, this, [this](const QString &action) {
+    const QList<QShortcut *> all = findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly);
+    for (QShortcut *sc : all) {
+      if (sc->property("keymapAction").toString() == action) {
+        sc->setKey(keymap::get(action));
+      }
+    }
+    if (action == QLatin1String("toggleTheme")) {
+      themeChip_->setToolTip(tr("Theme · click or %1 for next").arg(keymap::hint(action)));
+    }
+  });
 
   setActivePane(areaL_->current());
   areaL_->current()->focusView();

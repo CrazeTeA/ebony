@@ -75,16 +75,66 @@ QHash<QString, QString> load() {
   return map;
 }
 
-const QHash<QString, QString> &cache() {
-  static const QHash<QString, QString> c = load(); // читаем один раз за запуск
+QHash<QString, QString> &cache() {
+  static QHash<QString, QString> c = load(); // read once per launch; the Settings card changes it through set()
   return c;
+}
+
+QString defaultText(const QString &action) {
+  for (const Entry &e : defaults()) {
+    if (e.first == action) {
+      return e.second;
+    }
+  }
+  return QString();
 }
 } // namespace
 
 namespace keymap {
+KeymapNotifier *notifier() {
+  static KeymapNotifier n;
+  return &n;
+}
+
 QKeySequence get(const QString &action) {
   return QKeySequence::fromString(cache().value(action), QKeySequence::PortableText);
 }
 
 QString hint(const QString &action) { return cache().value(action); }
+
+QKeySequence defaultFor(const QString &action) {
+  return QKeySequence::fromString(defaultText(action), QKeySequence::PortableText);
+}
+
+void set(const QString &action, const QKeySequence &seq) {
+  const QString text = seq.toString(QKeySequence::PortableText);
+  if (cache().value(action) == text) {
+    return;
+  }
+  cache().insert(action, text);
+  QSettings s;
+  s.beginGroup(QStringLiteral("keys"));
+  s.setValue(action, text); // an empty value = not assigned, it is not replaced by the default again
+  s.endGroup();
+  emit notifier()->changed(action);
+}
+
+void resetAll() {
+  for (const Entry &e : defaults()) {
+    set(e.first, QKeySequence::fromString(e.second, QKeySequence::PortableText));
+  }
+}
+
+QString conflict(const QString &action, const QKeySequence &seq) {
+  if (seq.isEmpty()) {
+    return QString();
+  }
+  const auto &c = cache();
+  for (auto it = c.constBegin(); it != c.constEnd(); ++it) {
+    if (it.key() != action && QKeySequence::fromString(it.value(), QKeySequence::PortableText) == seq) {
+      return it.key();
+    }
+  }
+  return QString();
+}
 } // namespace keymap

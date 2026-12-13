@@ -27,6 +27,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <functional>
+#include <memory>
+#include <string_view>
 #include "Anim.hpp"
 
 namespace {
@@ -190,6 +193,112 @@ private:
   }
 
   mango::theme::Theme t_;
+};
+
+// The key "as on a Latin layout": a shortcut recorded on a Russian layout must work on any layout.
+int latinKeyOf(const QKeyEvent *e) {
+  const int k = e->key();
+  if (k < 0x80 || k >= 0x01000000) {
+    return k; // ASCII and special keys are taken as they are
+  }
+  const quint32 sc = e->nativeScanCode(); // xkb codes (evdev + 8) of the letter rows
+  const auto row = [sc](quint32 first, std::string_view letters) -> int {
+    return sc >= first && sc < first + letters.size() ? static_cast<int>(letters[sc - first]) : 0;
+  };
+  if (const int r = row(24, "QWERTYUIOP")) {
+    return r;
+  }
+  if (const int r = row(38, "ASDFGHJKL")) {
+    return r;
+  }
+  if (const int r = row(52, "ZXCVBNM")) {
+    return r;
+  }
+  return k;
+}
+
+// The button of a shortcut: a click starts the recording, the next combination of keys is the new shortcut.
+class KeyCaptureButton : public QPushButton {
+public:
+  // Returns true when the shortcut is accepted (the recording ends), false to go on recording.
+  std::function<bool(const QKeySequence &)> onCaptured;
+  std::function<void()> onStopped;
+  QKeySequence pending; // a combination used by another action, waiting for a second press to be taken over
+
+  bool capturing() const { return capturing_; }
+
+  void startCapture() {
+    setFocus(Qt::OtherFocusReason); // a click does not give the focus to this button, the keys must come here
+    capturing_ = true;
+    pending = QKeySequence();
+    setText(QObject::tr("Press the keys…"));
+    setStyleSheet(chipStyle() +
+                  QStringLiteral("QPushButton{border-color:%1;color:%1;}").arg(mango::theme::accent.name()));
+  }
+
+  void stopCapture() {
+    capturing_ = false;
+    pending = QKeySequence();
+    setStyleSheet(chipStyle());
+    if (onStopped) {
+      onStopped();
+    }
+  }
+
+protected:
+  // Tab is a key like any other while recording.
+  bool focusNextPrevChild(bool next) override { return capturing_ ? false : QPushButton::focusNextPrevChild(next); }
+
+  void focusOutEvent(QFocusEvent *e) override {
+    QPushButton::focusOutEvent(e);
+    if (capturing_) {
+      stopCapture();
+    }
+  }
+
+  void keyPressEvent(QKeyEvent *e) override {
+    if (!capturing_) {
+      QPushButton::keyPressEvent(e);
+      return;
+    }
+    e->accept();
+    const int key = e->key();
+    if (key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt || key == Qt::Key_Meta ||
+        key == Qt::Key_AltGr || key == Qt::Key_unknown) {
+      return; // a modifier alone is not a shortcut yet
+    }
+    const Qt::KeyboardModifiers mods = e->modifiers();
+    if (mods == Qt::NoModifier) {
+      if (key == Qt::Key_Escape) {
+        stopCapture();
+        return;
+      }
+      if (key == Qt::Key_Backspace || key == Qt::Key_Delete) {
+        if (onCaptured) {
+          onCaptured(QKeySequence()); // not assigned
+        }
+        stopCapture();
+        return;
+      }
+    }
+    int k = latinKeyOf(e);
+    Qt::KeyboardModifiers m = mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier);
+    const QString typed = e->text();
+    if (k == Qt::Key_Backtab) {
+      k = Qt::Key_Tab;
+      m |= Qt::ShiftModifier;
+    } else if ((mods & Qt::ShiftModifier) &&
+               (typed.isEmpty() || !typed.at(0).isPrint() || typed.at(0).isLetterOrNumber() || typed.at(0).isSpace())) {
+      m |= Qt::ShiftModifier; // Shift counts unless it only types a sign
+    }
+    const QKeySequence seq(QKeyCombination(m, static_cast<Qt::Key>(k)));
+    if (!onCaptured || onCaptured(seq)) {
+      stopCapture();
+    }
+  }
+
+private:
+  bool capturing_ = false;
 };
 } // namespace
 
@@ -459,7 +568,7 @@ void SettingsPanel::syncThemes() {
 void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
   lay->addSpacing(6);
   lay->addWidget(heading(tr("Shortcuts")));
-  lay->addWidget(dim(tr("Change them in the [keys] section of the config file (see the About page).")));
+  lay->addWidget(dim(tr("Click a shortcut and press the new keys. Backspace clears it, Esc cancels.")));
   const QList<QPair<QString, QString>> actions{
       {QStringLiteral("palette"), tr("Command palette")},
       {QStringLiteral("settings"), tr("Settings")},
@@ -479,15 +588,80 @@ void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
       {QStringLiteral("nextTab"), tr("Next tab")},
       {QStringLiteral("prevTab"), tr("Previous tab")},
   };
+  const auto titles = std::make_shared<QHash<QString, QString>>();
   for (const auto &a : actions) {
-    auto *row = new QHBoxLayout;
-    const QKeySequence ks = keymap::get(a.first);
-    auto *key = new QLabel(ks.isEmpty() ? tr("not assigned") : ks.toString(QKeySequence::NativeText));
-    key->setStyleSheet(QStringLiteral("color:%1;background:transparent;").arg(mango::theme::accent.name()));
-    row->addWidget(new QLabel(a.second), 1);
-    row->addWidget(key);
-    lay->addLayout(row);
+    titles->insert(a.first, a.second);
   }
+
+  for (const auto &a : actions) {
+    const QString action = a.first;
+    auto *btn = new KeyCaptureButton;
+    btn->setStyleSheet(chipStyle());
+    btn->setFocusPolicy(Qt::TabFocus);
+    btn->setMinimumWidth(150);
+    auto *reset = chip(QStringLiteral("↺"), false);
+    reset->setToolTip(tr("Default: %1").arg(keymap::defaultFor(action).toString(QKeySequence::NativeText)));
+    auto *note = dim(QString());
+    note->setStyleSheet(QStringLiteral("color:%1;background:transparent;").arg(mango::theme::accent.name()));
+    note->hide();
+
+    const auto refresh = [btn, reset, action] {
+      const QKeySequence ks = keymap::get(action);
+      if (!btn->capturing()) {
+        btn->setText(ks.isEmpty() ? QObject::tr("not assigned") : ks.toString(QKeySequence::NativeText));
+      }
+      reset->setEnabled(ks != keymap::defaultFor(action));
+    };
+    btn->onStopped = [refresh, note] {
+      note->hide();
+      refresh();
+    };
+    btn->onCaptured = [btn, note, action, titles](const QKeySequence &seq) -> bool {
+      if (!seq.isEmpty()) {
+        const QKeyCombination c = seq[0];
+        const bool plain = (c.keyboardModifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) == 0 &&
+                           static_cast<int>(c.key()) < 0x01000000; // a letter, a digit or a sign
+        if (plain) {
+          note->setText(QObject::tr("Add Ctrl or Alt: a plain letter would be taken from the file list."));
+          note->show();
+          return false; // keep recording
+        }
+        const QString other = keymap::conflict(action, seq);
+        if (!other.isEmpty() && btn->pending != seq) {
+          btn->pending = seq;
+          note->setText(QObject::tr("Already used by “%1”. Press the same keys again to take it over.")
+                            .arg(titles->value(other, other)));
+          note->show();
+          return false;
+        }
+        if (!other.isEmpty()) {
+          keymap::set(other, QKeySequence()); // taken over: the other action is not assigned any more
+        }
+      }
+      keymap::set(action, seq);
+      return true;
+    };
+    connect(btn, &QPushButton::clicked, this, [btn] {
+      if (!btn->capturing()) {
+        btn->startCapture();
+      }
+    });
+    connect(reset, &QPushButton::clicked, this, [action] { keymap::set(action, keymap::defaultFor(action)); });
+    connect(keymap::notifier(), &KeymapNotifier::changed, btn, [refresh](const QString &) { refresh(); });
+
+    auto *row = new QHBoxLayout;
+    row->addWidget(new QLabel(titles->value(action)), 1);
+    row->addWidget(btn);
+    row->addWidget(reset);
+    lay->addLayout(row);
+    lay->addWidget(note);
+    refresh();
+  }
+
+  lay->addSpacing(6);
+  auto *resetAll = chip(tr("Reset shortcuts"), false);
+  connect(resetAll, &QPushButton::clicked, this, [] { keymap::resetAll(); });
+  lay->addWidget(resetAll, 0, Qt::AlignLeft);
 }
 
 void SettingsPanel::addPlugins(QVBoxLayout *lay) {
@@ -634,6 +808,14 @@ bool SettingsPanel::eventFilter(QObject *o, QEvent *e) {
     QWidget *fw = QApplication::focusWidget();
     if (fw != nullptr && o == fw && (fw == this || isAncestorOf(fw))) {
       auto *ke = static_cast<QKeyEvent *>(e);
+      // While a shortcut is being recorded every key belongs to the button: none of them is a shortcut.
+      if (auto *cap = dynamic_cast<KeyCaptureButton *>(fw); cap != nullptr && cap->capturing()) {
+        if (e->type() == QEvent::ShortcutOverride) {
+          e->accept();
+          return true;
+        }
+        return false;
+      }
       // The line edit inside a spin box has the focus; the control is the spin box.
       QWidget *target = qobject_cast<QAbstractSpinBox *>(fw->parentWidget()) != nullptr ? fw->parentWidget() : fw;
       if ((ke->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) == 0) {
