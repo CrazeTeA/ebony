@@ -16,6 +16,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSettings>
@@ -90,6 +91,106 @@ QWidget *scrollPage(QWidget *inner) {
 }
 
 void openFolder(const QString &path) { QDesktopServices::openUrl(QUrl::fromLocalFile(path)); }
+
+// A theme as a card: a small picture of the window in the colors of that theme, the name and the author.
+// Still a (checkable) button, so the keyboard navigation of the card treats it like any other button.
+class ThemeCard : public QPushButton {
+public:
+  explicit ThemeCard(const mango::theme::Theme &t) : QPushButton(t.name), t_(t) {
+    setCheckable(true);
+    setFocusPolicy(Qt::TabFocus);
+    setCursor(Qt::PointingHandCursor);
+    setAttribute(Qt::WA_Hover);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumWidth(112);
+    setFixedHeight(110);
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    namespace th = mango::theme;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const double rad = th::metrics::radiusSmall;
+    const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+    p.setPen(QPen(isChecked() || underMouse() ? th::accent : th::border, 1));
+    p.setBrush(th::surface);
+    p.drawRoundedRect(r, rad, rad);
+    if (hasFocus()) { // the keyboard: a light tint of the accent
+      QColor tint = th::accent;
+      tint.setAlpha(48);
+      p.setPen(Qt::NoPen);
+      p.setBrush(tint);
+      p.drawRoundedRect(r, rad, rad);
+    }
+
+    drawPreview(p, QRectF(r.left() + 8, r.top() + 8, r.width() - 16, 58));
+
+    QFont bold = font();
+    bold.setBold(true);
+    p.setFont(bold);
+    const QRectF nameRect(r.left() + 8, r.top() + 72, r.width() - 16, 16);
+    p.setPen(th::text);
+    p.drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
+               QFontMetrics(bold).elidedText(t_.name, Qt::ElideRight, qRound(nameRect.width())));
+
+    if (!t_.author.isEmpty()) {
+      QFont small = font();
+      if (small.pixelSize() > 0) {
+        small.setPixelSize(std::max(9, small.pixelSize() - 2));
+      } else {
+        small.setPointSizeF(std::max(7.0, small.pointSizeF() - 1.5));
+      }
+      p.setFont(small);
+      p.setPen(th::textDim);
+      const QRectF authorRect(r.left() + 8, r.top() + 88, r.width() - 16, 14);
+      p.drawText(authorRect, Qt::AlignLeft | Qt::AlignVCenter,
+                 QFontMetrics(small).elidedText(QObject::tr("by %1").arg(t_.author), Qt::ElideRight,
+                                                qRound(authorRect.width())));
+    }
+  }
+
+private:
+  // The window of the theme in miniature: a sidebar and a list with four rows, the second one selected.
+  void drawPreview(QPainter &p, const QRectF &pv) const {
+    const double rr = std::min(static_cast<double>(t_.radiusSmall), 5.0);
+    p.setPen(QPen(t_.border, 1));
+    p.setBrush(t_.bg);
+    p.drawRoundedRect(pv, rr, rr);
+
+    const QRectF side(pv.left() + 4, pv.top() + 4, 16, pv.height() - 8);
+    p.setBrush(t_.surface);
+    p.drawRoundedRect(side, rr, rr);
+    p.setPen(Qt::NoPen);
+    p.setBrush(t_.textDim);
+    for (int i = 0; i < 3; ++i) {
+      p.drawRoundedRect(QRectF(side.left() + 3, side.top() + 6 + i * 8, 10, 2.5), 1, 1);
+    }
+
+    const double listLeft = side.right() + 4;
+    const QRectF list(listLeft, pv.top() + 4, pv.right() - 4 - listLeft, pv.height() - 8);
+    p.setPen(QPen(t_.border, 1));
+    p.setBrush(t_.surface);
+    p.drawRoundedRect(list, rr, rr);
+    p.setPen(Qt::NoPen);
+    const double rowH = (list.height() - 6) / 4.0;
+    for (int i = 0; i < 4; ++i) {
+      const QRectF row(list.left() + 3, list.top() + 3 + i * rowH, list.width() - 6, rowH - 1.5);
+      if (i == 1) { // the selected row
+        p.setBrush(t_.elevated);
+        p.drawRoundedRect(row, 1.5, 1.5);
+        p.setBrush(t_.accent);
+        p.drawRect(QRectF(row.left(), row.top() + 1, 1.8, row.height() - 2));
+      }
+      p.setBrush(i < 2 ? t_.accent : t_.textDim); // folders first
+      p.drawRoundedRect(QRectF(row.left() + 5, row.center().y() - 2, 4, 4), 1, 1);
+      p.setBrush(i == 1 ? t_.text : t_.textDim);
+      p.drawRoundedRect(QRectF(row.left() + 12, row.center().y() - 1, row.width() * (0.55 - i * 0.08), 2), 1, 1);
+    }
+  }
+
+  mango::theme::Theme t_;
+};
 } // namespace
 
 SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
@@ -331,15 +432,18 @@ void SettingsPanel::rebuildThemes() {
     delete it->widget();
     delete it;
   }
-  const QStringList names = tm.names();
-  for (int i = 0; i < names.size(); ++i) {
-    QPushButton *b = chip(names[i], true);
-    grid->addWidget(b, i / 3, i % 3);
-    const QString n = names[i];
-    connect(b, &QPushButton::clicked, this, [this, n] {
+  const QList<mango::theme::Theme> themes = tm.themes();
+  for (int i = 0; i < themes.size(); ++i) {
+    auto *card = new ThemeCard(themes[i]);
+    grid->addWidget(card, i / 3, i % 3);
+    const QString n = themes[i].name;
+    connect(card, &QPushButton::clicked, this, [this, n] {
       emit themeRequested(n);
-      syncThemes(); // the chip of the current theme must stay checked
+      syncThemes(); // the card of the current theme must stay checked
     });
+  }
+  for (int c = 0; c < 3; ++c) {
+    grid->setColumnStretch(c, 1);
   }
   syncThemes();
 }
@@ -348,6 +452,7 @@ void SettingsPanel::syncThemes() {
   const QString cur = mango::theme::ThemeManager::instance().current().name;
   for (QPushButton *b : themeBox_->findChildren<QPushButton *>()) {
     b->setChecked(b->text().compare(cur, Qt::CaseInsensitive) == 0);
+    b->update(); // the colors of the cards follow the theme
   }
 }
 

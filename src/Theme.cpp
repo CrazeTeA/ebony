@@ -335,7 +335,7 @@ Theme Theme::ivory() {
   t.border = QColor(0xD6, 0xD1, 0xC4);
   t.text = QColor(0x1F, 0x25, 0x23);
   t.textDim = QColor(0x6C, 0x75, 0x72);
-  t.accent = QColor(0x4E, 0x8A, 0x1B);
+  t.accent = QColor(0xCF, 0x5C, 0x0A); // orange
   t.syntax = SyntaxPalette::light();
   return t;
 }

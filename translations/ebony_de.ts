@@ -1548,23 +1548,28 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="249" />
+        <location filename="../src/SettingsPanel.cpp" line="148" />
+        <source>by %1</source>
+        <translation>von %1</translation>
+    </message>
+    <message>
+        <location filename="../src/SettingsPanel.cpp" line="350" />
         <source>On</source>
         <translation>An</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="249" />
+        <location filename="../src/SettingsPanel.cpp" line="350" />
         <source>Off</source>
         <translation>Aus</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="492" />
+        <location filename="../src/SettingsPanel.cpp" line="597" />
         <source>Click again to reset</source>
         <translation>Zum Zurücksetzen erneut klicken</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="495" />
-        <location filename="../src/SettingsPanel.cpp" line="500" />
+        <location filename="../src/SettingsPanel.cpp" line="600" />
+        <location filename="../src/SettingsPanel.cpp" line="605" />
         <source>Reset settings</source>
         <translation>Einstellungen zurücksetzen</translation>
     </message>
@@ -2015,210 +2020,210 @@
 <context>
     <name>SettingsPanel</name>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="106" />
-        <location filename="../src/SettingsPanel.cpp" line="360" />
+        <location filename="../src/SettingsPanel.cpp" line="207" />
+        <location filename="../src/SettingsPanel.cpp" line="465" />
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="127" />
+        <location filename="../src/SettingsPanel.cpp" line="228" />
         <source>General</source>
         <translation>Allgemein</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="127" />
+        <location filename="../src/SettingsPanel.cpp" line="228" />
         <source>Appearance</source>
         <translation>Darstellung</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="128" />
+        <location filename="../src/SettingsPanel.cpp" line="229" />
         <source>Animation</source>
         <translation>Animation</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="128" />
-        <location filename="../src/SettingsPanel.cpp" line="462" />
+        <location filename="../src/SettingsPanel.cpp" line="229" />
+        <location filename="../src/SettingsPanel.cpp" line="567" />
         <source>Files</source>
         <translation>Dateien</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="129" />
+        <location filename="../src/SettingsPanel.cpp" line="230" />
         <source>Keyboard</source>
         <translation>Tastatur</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="129" />
+        <location filename="../src/SettingsPanel.cpp" line="230" />
         <source>Plugins</source>
         <translation>Plugins</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="130" />
+        <location filename="../src/SettingsPanel.cpp" line="231" />
         <source>About</source>
         <translation>Info</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="318" />
+        <location filename="../src/SettingsPanel.cpp" line="419" />
         <source>Theme</source>
         <translation>Theme</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="356" />
+        <location filename="../src/SettingsPanel.cpp" line="461" />
         <source>Shortcuts</source>
         <translation>Tastenkürzel</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="357" />
+        <location filename="../src/SettingsPanel.cpp" line="462" />
         <source>Change them in the [keys] section of the config file (see the About page).</source>
         <translation>Änderbar im Abschnitt [keys] der Konfigurationsdatei (siehe Seite „Info“).</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="359" />
+        <location filename="../src/SettingsPanel.cpp" line="464" />
         <source>Command palette</source>
         <translation>Befehlspalette</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="361" />
+        <location filename="../src/SettingsPanel.cpp" line="466" />
         <source>Vim mode on / off</source>
         <translation>Vim-Modus an / aus</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="362" />
+        <location filename="../src/SettingsPanel.cpp" line="467" />
         <source>Dual pane</source>
         <translation>Zwei Bereiche</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="363" />
+        <location filename="../src/SettingsPanel.cpp" line="468" />
         <source>Sidebar</source>
         <translation>Seitenleiste</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="364" />
+        <location filename="../src/SettingsPanel.cpp" line="469" />
         <source>Focus the sidebar</source>
         <translation>Seitenleiste fokussieren</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="365" />
+        <location filename="../src/SettingsPanel.cpp" line="470" />
         <source>Bookmark this folder</source>
         <translation>Ordner als Lesezeichen merken</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="366" />
+        <location filename="../src/SettingsPanel.cpp" line="471" />
         <source>Next theme</source>
         <translation>Nächstes Design</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="367" />
+        <location filename="../src/SettingsPanel.cpp" line="472" />
         <source>Parent folder</source>
         <translation>Übergeordneter Ordner</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="368" />
+        <location filename="../src/SettingsPanel.cpp" line="473" />
         <source>Back</source>
         <translation>Zurück</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="369" />
+        <location filename="../src/SettingsPanel.cpp" line="474" />
         <source>Forward</source>
         <translation>Vor</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="370" />
+        <location filename="../src/SettingsPanel.cpp" line="475" />
         <source>Switch pane</source>
         <translation>Bereich wechseln</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="371" />
+        <location filename="../src/SettingsPanel.cpp" line="476" />
         <source>New tab</source>
         <translation>Neuer Tab</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="372" />
+        <location filename="../src/SettingsPanel.cpp" line="477" />
         <source>Close tab</source>
         <translation>Tab schließen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="373" />
+        <location filename="../src/SettingsPanel.cpp" line="478" />
         <source>Reopen closed tab</source>
         <translation>Geschlossenen Tab wieder öffnen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="374" />
+        <location filename="../src/SettingsPanel.cpp" line="479" />
         <source>Next tab</source>
         <translation>Nächster Tab</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="375" />
+        <location filename="../src/SettingsPanel.cpp" line="480" />
         <source>Previous tab</source>
         <translation>Vorheriger Tab</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="380" />
+        <location filename="../src/SettingsPanel.cpp" line="485" />
         <source>not assigned</source>
         <translation>nicht zugewiesen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="395" />
+        <location filename="../src/SettingsPanel.cpp" line="500" />
         <source>Open plugins folder</source>
         <translation>Plugin-Ordner öffnen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="396" />
+        <location filename="../src/SettingsPanel.cpp" line="501" />
         <source>Rescan</source>
         <translation>Neu einlesen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="418" />
+        <location filename="../src/SettingsPanel.cpp" line="523" />
         <source>No plugins found. Put them into the plugins folder.</source>
         <translation>Keine Plugins gefunden. Legen Sie sie in den Plugin-Ordner.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="432" />
+        <location filename="../src/SettingsPanel.cpp" line="537" />
         <source>Error: %1</source>
         <translation>Fehler: %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="433" />
-        <location filename="../src/SettingsPanel.cpp" line="440" />
+        <location filename="../src/SettingsPanel.cpp" line="538" />
+        <location filename="../src/SettingsPanel.cpp" line="545" />
         <source>Off</source>
         <translation>Aus</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="440" />
+        <location filename="../src/SettingsPanel.cpp" line="545" />
         <source>On</source>
         <translation>An</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="455" />
+        <location filename="../src/SettingsPanel.cpp" line="560" />
         <source>Ebony %1</source>
         <translation>Ebony %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="460" />
+        <location filename="../src/SettingsPanel.cpp" line="565" />
         <source>A keyboard-first file manager.</source>
         <translation>Ein Dateimanager für die Tastatur.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="475" />
+        <location filename="../src/SettingsPanel.cpp" line="580" />
         <source>Open config file</source>
         <translation>Konfigurationsdatei öffnen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="476" />
+        <location filename="../src/SettingsPanel.cpp" line="581" />
         <source>Open themes folder</source>
         <translation>Design-Ordner öffnen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="485" />
+        <location filename="../src/SettingsPanel.cpp" line="590" />
         <source>Reset</source>
         <translation>Zurücksetzen</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="486" />
+        <location filename="../src/SettingsPanel.cpp" line="591" />
         <source>Sets every option of the Settings card back to its default. Bookmarks, shortcuts and plugins stay as they are.</source>
         <translation>Setzt alle Optionen der Einstellungskarte auf die Standardwerte zurück. Lesezeichen, Tastenkürzel und Plugins bleiben unverändert.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="488" />
+        <location filename="../src/SettingsPanel.cpp" line="593" />
         <source>Reset settings</source>
         <translation>Einstellungen zurücksetzen</translation>
     </message>
