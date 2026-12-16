@@ -82,6 +82,8 @@ const QList<Option> &all() {
              QObject::tr("Details show size and date next to the name."), QStringLiteral("details"),
              {QStringLiteral("details"), QStringLiteral("names")},
              {QObject::tr("Details"), QObject::tr("Names only")}),
+      flag(QStringLiteral("view/thumbnails"), P("appearance"), QObject::tr("Layout"), QObject::tr("Thumbnails"),
+           QObject::tr("Pictures are shown as small previews in the icon view."), true),
       flag(QStringLiteral("view/preview"), P("appearance"), QObject::tr("Layout"), QObject::tr("Preview panel"),
            QObject::tr("It hides itself in narrow windows."), true),
       flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Layout"), QObject::tr("Sidebar"), QString(), true),

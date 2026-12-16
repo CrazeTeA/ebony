@@ -6,7 +6,10 @@
 #include "SearchResults.hpp"
 #include "Theme.hpp"
 #include <QAction>
+#include <QCache>
 #include <QClipboard>
+#include <QImageReader>
+#include <QPointer>
 #include <QCollator>
 #include <QContextMenuEvent>
 #include <QCoreApplication>
@@ -353,6 +356,87 @@ private:
   mutable QHash<QString, QCollatorSortKey> keys_;
 };
 
+// Thumbnails of pictures for the icon view. A thumbnail is decoded in a thread pool (never on the GUI thread) and
+// kept in a memory cache; the view is repainted when it is ready, until then the usual icon is drawn.
+namespace thumbs {
+constexpr qint64 kMaxFile = 64LL * 1024 * 1024; // bigger files are not decoded for a preview
+constexpr int kMaxCached = 1500;
+
+struct State {
+  QCache<QString, QPixmap> pixmaps;
+  QSet<QString> pending; // being decoded now
+  QSet<QString> failed;  // not a picture after all: not tried again
+  QThreadPool pool;
+  State() : pixmaps(kMaxCached) { pool.setMaxThreadCount(2); }
+};
+
+State &state() {
+  static State *s = new State; // never freed: pixmaps must not be destroyed after the application is gone
+  return *s;
+}
+
+bool isImageName(const QString &name) {
+  static const QSet<QString> formats = [] {
+    QSet<QString> out;
+    for (const QByteArray &f : QImageReader::supportedImageFormats()) {
+      out.insert(QString::fromLatin1(f).toLower());
+    }
+    return out;
+  }();
+  const QString suffix = QFileInfo(name).suffix().toLower();
+  return !suffix.isEmpty() && formats.contains(suffix);
+}
+
+// The thumbnail if it is ready; otherwise it is requested and a null pixmap is returned.
+QPixmap get(const QString &path, qint64 mtime, qint64 fileSize, int side, QWidget *viewport) {
+  State &st = state();
+  const qreal dpr = viewport->devicePixelRatioF();
+  const int px = qRound(side * dpr);
+  const QString key = path + QLatin1Char('|') + QString::number(mtime) + QLatin1Char('|') + QString::number(px);
+  if (const QPixmap *hit = st.pixmaps.object(key)) {
+    return *hit;
+  }
+  if (fileSize > kMaxFile || st.failed.contains(key) || st.pending.contains(key)) {
+    return QPixmap();
+  }
+  st.pending.insert(key);
+  const QPointer<QWidget> guard(viewport);
+  st.pool.start([key, path, px, dpr, guard] {
+    QImageReader reader(path);
+    // A picture turned by EXIF is scaled after reading: scaling before the turn would squash it.
+    const bool plain = reader.transformation() == QImageIOHandler::TransformationNone;
+    reader.setAutoTransform(true);
+    QSize sz = reader.size();
+    if (plain && sz.isValid() && (sz.width() > px || sz.height() > px)) {
+      sz.scale(px, px, Qt::KeepAspectRatio);
+      reader.setScaledSize(sz);
+    }
+    QImage img = reader.read();
+    if (!img.isNull() && (img.width() > px || img.height() > px)) {
+      img = img.scaled(px, px, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(),
+        [key, img, dpr, guard] {
+          State &s = state();
+          s.pending.remove(key);
+          if (img.isNull()) {
+            s.failed.insert(key);
+            return;
+          }
+          QPixmap pm = QPixmap::fromImage(img);
+          pm.setDevicePixelRatio(dpr);
+          s.pixmaps.insert(key, new QPixmap(pm));
+          if (!guard.isNull()) {
+            guard->update();
+          }
+        },
+        Qt::QueuedConnection);
+  });
+  return QPixmap();
+}
+} // namespace thumbs
+
 // Icon grid: the same look as the default one, but items cut to the clipboard are drawn dimmed.
 class DimDelegate : public QStyledItemDelegate {
 public:
@@ -389,7 +473,27 @@ public:
     const QRect icon(cell.center().x() - side / 2, cell.top() + 4, side, side);
     const auto kind =
         isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
-    mango::icons::paint(p, kind, icon);
+    bool thumb = false;
+    const auto *view = qobject_cast<const QAbstractItemView *>(o.widget);
+    if (!isDir && fs != nullptr && view != nullptr && Settings::instance().flag(QStringLiteral("view/thumbnails")) &&
+        thumbs::isImageName(name)) {
+      const QModelIndex src = proxy->mapToSource(idx);
+      const QPixmap pm = thumbs::get(fs->filePath(src), fs->lastModified(src).toMSecsSinceEpoch(), fs->size(src), side,
+                                     view->viewport());
+      if (!pm.isNull()) {
+        const QSizeF sz = pm.deviceIndependentSize();
+        const QRectF target(icon.center().x() - sz.width() / 2.0, icon.center().y() - sz.height() / 2.0, sz.width(),
+                            sz.height());
+        p->drawPixmap(target, pm, QRectF(QPointF(0, 0), QSizeF(pm.size())));
+        p->setPen(QPen(border, 1));
+        p->setBrush(Qt::NoBrush);
+        p->drawRoundedRect(target.adjusted(0.5, 0.5, -0.5, -0.5), 2, 2);
+        thumb = true;
+      }
+    }
+    if (!thumb) {
+      mango::icons::paint(p, kind, icon);
+    }
     const QRect textRect(cell.left() + 3, icon.bottom() + 5, cell.width() - 6, cell.bottom() - icon.bottom() - 5);
     const QFontMetrics fm = p->fontMetrics();
     const int lines = std::max(1, textRect.height() / fm.lineSpacing());
@@ -551,7 +655,8 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
       view()->viewport()->update();
     } else if (key == QLatin1String("files/gitStatus")) {
       refreshGit();
-    } else if (key == QLatin1String("view/iconSize") || key == QLatin1String("view/listStyle")) {
+    } else if (key == QLatin1String("view/iconSize") || key == QLatin1String("view/listStyle") ||
+               key == QLatin1String("view/thumbnails")) {
       applyViewOptions();
     }
   });

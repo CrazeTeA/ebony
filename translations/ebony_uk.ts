@@ -229,341 +229,341 @@
 <context>
     <name>FileSystemPane</name>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="726" />
+        <location filename="../src/FileSystemPane.cpp" line="831" />
         <source>Search</source>
         <translation>Пошук</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="745" />
+        <location filename="../src/FileSystemPane.cpp" line="850" />
         <source>Trash</source>
         <translation>Смітник</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="747" />
-        <location filename="../src/FileSystemPane.cpp" line="1746" />
+        <location filename="../src/FileSystemPane.cpp" line="852" />
+        <location filename="../src/FileSystemPane.cpp" line="1851" />
         <source>Restore</source>
         <translation>Відновити</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="748" />
-        <location filename="../src/FileSystemPane.cpp" line="1818" />
-        <location filename="../src/FileSystemPane.cpp" line="2315" />
+        <location filename="../src/FileSystemPane.cpp" line="853" />
+        <location filename="../src/FileSystemPane.cpp" line="1923" />
+        <location filename="../src/FileSystemPane.cpp" line="2420" />
         <source>Delete permanently</source>
         <translation>Видалити назавжди</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="953" />
-        <location filename="../src/FileSystemPane.cpp" line="1801" />
-        <location filename="../src/FileSystemPane.cpp" line="2274" />
+        <location filename="../src/FileSystemPane.cpp" line="1058" />
+        <location filename="../src/FileSystemPane.cpp" line="1906" />
+        <location filename="../src/FileSystemPane.cpp" line="2379" />
         <source>Extract to…</source>
         <translation>Розпакувати до…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1079" />
+        <location filename="../src/FileSystemPane.cpp" line="1184" />
         <source>Items: %1</source>
         <translation>Елементів: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1081" />
+        <location filename="../src/FileSystemPane.cpp" line="1186" />
         <source>Selected: %1 (%2)</source>
         <translation>Вибрано: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1130" />
-        <location filename="../src/FileSystemPane.cpp" line="1693" />
-        <location filename="../src/FileSystemPane.cpp" line="1825" />
-        <location filename="../src/FileSystemPane.cpp" line="1837" />
+        <location filename="../src/FileSystemPane.cpp" line="1235" />
+        <location filename="../src/FileSystemPane.cpp" line="1798" />
+        <location filename="../src/FileSystemPane.cpp" line="1930" />
+        <location filename="../src/FileSystemPane.cpp" line="1942" />
         <source>New folder</source>
         <translation>Нова тека</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1133" />
+        <location filename="../src/FileSystemPane.cpp" line="1238" />
         <source>New folder %1</source>
         <translation>Нова тека %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1148" />
-        <location filename="../src/FileSystemPane.cpp" line="1826" />
-        <location filename="../src/FileSystemPane.cpp" line="1838" />
+        <location filename="../src/FileSystemPane.cpp" line="1253" />
+        <location filename="../src/FileSystemPane.cpp" line="1931" />
+        <location filename="../src/FileSystemPane.cpp" line="1943" />
         <source>New file</source>
         <translation>Новий файл</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1150" />
+        <location filename="../src/FileSystemPane.cpp" line="1255" />
         <source>New file %1</source>
         <translation>Новий файл %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1154" />
+        <location filename="../src/FileSystemPane.cpp" line="1259" />
         <source>Could not create file: %1</source>
         <translation>Не вдалося створити файл: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1198" />
-        <location filename="../src/FileSystemPane.cpp" line="1781" />
+        <location filename="../src/FileSystemPane.cpp" line="1303" />
+        <location filename="../src/FileSystemPane.cpp" line="1886" />
         <source>Move to…</source>
         <translation>Перемістити до…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1198" />
-        <location filename="../src/FileSystemPane.cpp" line="1780" />
+        <location filename="../src/FileSystemPane.cpp" line="1303" />
+        <location filename="../src/FileSystemPane.cpp" line="1885" />
         <source>Copy to…</source>
         <translation>Копіювати до…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1217" />
+        <location filename="../src/FileSystemPane.cpp" line="1322" />
         <source>Nothing to do</source>
         <translation>Нічого робити</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1227" />
+        <location filename="../src/FileSystemPane.cpp" line="1332" />
         <source>Choose application</source>
         <translation>Вибрати програму</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1232" />
+        <location filename="../src/FileSystemPane.cpp" line="1337" />
         <source>Could not start %1</source>
         <translation>Не вдалося запустити %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1337" />
+        <location filename="../src/FileSystemPane.cpp" line="1442" />
         <source>Vim keys</source>
         <translation>Клавіші Vim</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1339" />
+        <location filename="../src/FileSystemPane.cpp" line="1444" />
         <source>&lt;table cellspacing='6'&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;j / k&lt;/b&gt;&lt;/td&gt;&lt;td&gt;down / up (5j: five rows)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;h, l&lt;/b&gt;&lt;/td&gt;&lt;td&gt;parent folder / open&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;gg, G&lt;/b&gt;&lt;/td&gt;&lt;td&gt;first / last (12G: row 12)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Space&lt;/b&gt;&lt;/td&gt;&lt;td&gt;mark and go down&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;v&lt;/b&gt;&lt;/td&gt;&lt;td&gt;visual range&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;yy, 3yy&lt;/b&gt;&lt;/td&gt;&lt;td&gt;copy&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;dd, 3dd&lt;/b&gt;&lt;/td&gt;&lt;td&gt;cut&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;p&lt;/b&gt;&lt;/td&gt;&lt;td&gt;paste here&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Esc&lt;/b&gt;&lt;/td&gt;&lt;td&gt;cancel / clear marks&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;/&lt;/b&gt;&lt;/td&gt;&lt;td&gt;search&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Del&lt;/b&gt;&lt;/td&gt;&lt;td&gt;move to trash&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Home&lt;/b&gt;&lt;/td&gt;&lt;td&gt;vim mode on / off&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</source>
         <translation>&lt;table cellspacing='6'&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;j / k&lt;/b&gt;&lt;/td&gt;&lt;td&gt;вниз / вгору (5j: п’ять рядків)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;h, l&lt;/b&gt;&lt;/td&gt;&lt;td&gt;батьківська тека / відкрити&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;gg, G&lt;/b&gt;&lt;/td&gt;&lt;td&gt;перший / останній (12G: рядок 12)&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Space&lt;/b&gt;&lt;/td&gt;&lt;td&gt;позначити й вниз&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;v&lt;/b&gt;&lt;/td&gt;&lt;td&gt;виділення діапазону&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;yy, 3yy&lt;/b&gt;&lt;/td&gt;&lt;td&gt;копіювати&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;dd, 3dd&lt;/b&gt;&lt;/td&gt;&lt;td&gt;вирізати&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;p&lt;/b&gt;&lt;/td&gt;&lt;td&gt;вставити сюди&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Esc&lt;/b&gt;&lt;/td&gt;&lt;td&gt;скасувати / зняти позначки&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;/&lt;/b&gt;&lt;/td&gt;&lt;td&gt;пошук&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Del&lt;/b&gt;&lt;/td&gt;&lt;td&gt;до смітника&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;td&gt;&lt;b&gt;Ctrl+Home&lt;/b&gt;&lt;/td&gt;&lt;td&gt;режим Vim увімк. / вимк.&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1567" />
+        <location filename="../src/FileSystemPane.cpp" line="1672" />
         <source>Search in %1</source>
         <translation>Пошук у %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1640" />
+        <location filename="../src/FileSystemPane.cpp" line="1745" />
         <source>No results</source>
         <translation>Нічого не знайдено</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1641" />
+        <location filename="../src/FileSystemPane.cpp" line="1746" />
         <source>%1 results</source>
         <translation>Результатів: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1642" />
+        <location filename="../src/FileSystemPane.cpp" line="1747" />
         <source>%1 entries searched</source>
         <translation>Переглянуто записів: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1645" />
+        <location filename="../src/FileSystemPane.cpp" line="1750" />
         <source>indexing…</source>
         <translation>індексація…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1734" />
+        <location filename="../src/FileSystemPane.cpp" line="1839" />
         <source>Path copied</source>
         <translation>Шлях скопійовано</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1734" />
+        <location filename="../src/FileSystemPane.cpp" line="1839" />
         <source>Paths copied: %1</source>
         <translation>Скопійовано шляхів: %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1744" />
-        <location filename="../src/FileSystemPane.cpp" line="2269" />
+        <location filename="../src/FileSystemPane.cpp" line="1849" />
+        <location filename="../src/FileSystemPane.cpp" line="2374" />
         <source>Open</source>
         <translation>Відкрити</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1744" />
+        <location filename="../src/FileSystemPane.cpp" line="1849" />
         <source>Enter</source>
         <translation>Enter</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1750" />
+        <location filename="../src/FileSystemPane.cpp" line="1855" />
         <source>Open with</source>
         <translation>Відкрити за допомогою</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1766" />
+        <location filename="../src/FileSystemPane.cpp" line="1871" />
         <source>Other application…</source>
         <translation>Інша програма…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1769" />
-        <location filename="../src/FileSystemPane.cpp" line="1853" />
+        <location filename="../src/FileSystemPane.cpp" line="1874" />
+        <location filename="../src/FileSystemPane.cpp" line="1958" />
         <source>Open in new tab</source>
         <translation>Відкрити в новій вкладці</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1770" />
+        <location filename="../src/FileSystemPane.cpp" line="1875" />
         <source>Open in other pane</source>
         <translation>Відкрити в іншій панелі</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1771" />
-        <location filename="../src/FileSystemPane.cpp" line="1847" />
+        <location filename="../src/FileSystemPane.cpp" line="1876" />
+        <location filename="../src/FileSystemPane.cpp" line="1952" />
         <source>Open in new window</source>
         <translation>Відкрити в новому вікні</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1774" />
+        <location filename="../src/FileSystemPane.cpp" line="1879" />
         <source>Open in terminal</source>
         <translation>Відкрити в терміналі</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1777" />
+        <location filename="../src/FileSystemPane.cpp" line="1882" />
         <source>Cut</source>
         <translation>Вирізати</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1778" />
+        <location filename="../src/FileSystemPane.cpp" line="1883" />
         <source>Copy</source>
         <translation>Копіювати</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1779" />
-        <location filename="../src/FileSystemPane.cpp" line="1840" />
+        <location filename="../src/FileSystemPane.cpp" line="1884" />
+        <location filename="../src/FileSystemPane.cpp" line="1945" />
         <source>Paste</source>
         <translation>Вставити</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1783" />
+        <location filename="../src/FileSystemPane.cpp" line="1888" />
         <source>Archive</source>
         <translation>Архів</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1794" />
-        <location filename="../src/FileSystemPane.cpp" line="2296" />
+        <location filename="../src/FileSystemPane.cpp" line="1899" />
+        <location filename="../src/FileSystemPane.cpp" line="2401" />
         <source>Open in %1</source>
         <translation>Відкрити в %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1797" />
+        <location filename="../src/FileSystemPane.cpp" line="1902" />
         <source>Extract each to its own folder</source>
         <translation>Розпакувати кожен у власну теку</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1797" />
+        <location filename="../src/FileSystemPane.cpp" line="1902" />
         <source>Extract to "%1/"</source>
         <translation>Розпакувати до «%1/»</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1799" />
+        <location filename="../src/FileSystemPane.cpp" line="1904" />
         <source>Extract here</source>
         <translation>Розпакувати сюди</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1806" />
+        <location filename="../src/FileSystemPane.cpp" line="1911" />
         <source>Compress to %1</source>
         <translation>Стиснути до %1</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1809" />
+        <location filename="../src/FileSystemPane.cpp" line="1914" />
         <source>Compress…</source>
         <translation>Стиснути…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1812" />
+        <location filename="../src/FileSystemPane.cpp" line="1917" />
         <source>Rename</source>
         <translation>Перейменувати</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1813" />
+        <location filename="../src/FileSystemPane.cpp" line="1918" />
         <source>Copy path</source>
         <translation>Копіювати шлях</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1816" />
+        <location filename="../src/FileSystemPane.cpp" line="1921" />
         <source>Move to trash</source>
         <translation>До смітника</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1823" />
+        <location filename="../src/FileSystemPane.cpp" line="1928" />
         <source>This folder</source>
         <translation>Ця тека</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1827" />
-        <location filename="../src/FileSystemPane.cpp" line="1843" />
+        <location filename="../src/FileSystemPane.cpp" line="1932" />
+        <location filename="../src/FileSystemPane.cpp" line="1948" />
         <source>Select all</source>
         <translation>Вибрати все</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1829" />
-        <location filename="../src/FileSystemPane.cpp" line="1844" />
+        <location filename="../src/FileSystemPane.cpp" line="1934" />
+        <location filename="../src/FileSystemPane.cpp" line="1949" />
         <source>Search in this folder</source>
         <translation>Шукати в цій теці</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1830" />
-        <location filename="../src/FileSystemPane.cpp" line="1846" />
+        <location filename="../src/FileSystemPane.cpp" line="1935" />
+        <location filename="../src/FileSystemPane.cpp" line="1951" />
         <source>Open terminal here</source>
         <translation>Відкрити термінал тут</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1831" />
-        <location filename="../src/FileSystemPane.cpp" line="1841" />
+        <location filename="../src/FileSystemPane.cpp" line="1936" />
+        <location filename="../src/FileSystemPane.cpp" line="1946" />
         <source>Paste as symlinks</source>
         <translation>Вставити як символічні посилання</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1832" />
-        <location filename="../src/FileSystemPane.cpp" line="1851" />
+        <location filename="../src/FileSystemPane.cpp" line="1937" />
+        <location filename="../src/FileSystemPane.cpp" line="1956" />
         <source>Bookmark this folder</source>
         <translation>Додати теку до закладок</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1834" />
-        <location filename="../src/FileSystemPane.cpp" line="1855" />
+        <location filename="../src/FileSystemPane.cpp" line="1939" />
+        <location filename="../src/FileSystemPane.cpp" line="1960" />
         <source>Copy folder path</source>
         <translation>Копіювати шлях до теки</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1835" />
+        <location filename="../src/FileSystemPane.cpp" line="1940" />
         <source>Folder properties</source>
         <translation>Властивості теки</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="1820" />
-        <location filename="../src/FileSystemPane.cpp" line="1856" />
+        <location filename="../src/FileSystemPane.cpp" line="1925" />
+        <location filename="../src/FileSystemPane.cpp" line="1961" />
         <source>Properties</source>
         <translation>Властивості</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2176" />
+        <location filename="../src/FileSystemPane.cpp" line="2281" />
         <source>Selection kept</source>
         <translation>Виділення збережено</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2185" />
+        <location filename="../src/FileSystemPane.cpp" line="2290" />
         <source>Visual selection: j / k, Esc to cancel</source>
         <translation>Візуальне виділення: j / k, Esc — скасувати</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2273" />
+        <location filename="../src/FileSystemPane.cpp" line="2378" />
         <source>Extract selected to…</source>
         <translation>Розпакувати вибране до…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2280" />
+        <location filename="../src/FileSystemPane.cpp" line="2385" />
         <source>Extract selected here</source>
         <translation>Розпакувати вибране сюди</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2285" />
+        <location filename="../src/FileSystemPane.cpp" line="2390" />
         <source>Extract all to "%1/"</source>
         <translation>Розпакувати все до «%1/»</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2288" />
+        <location filename="../src/FileSystemPane.cpp" line="2393" />
         <source>Extract all to…</source>
         <translation>Розпакувати все до…</translation>
     </message>
     <message>
-        <location filename="../src/FileSystemPane.cpp" line="2315" />
+        <location filename="../src/FileSystemPane.cpp" line="2420" />
         <source>Empty trash</source>
         <translation>Очистити смітник</translation>
     </message>
@@ -1554,43 +1554,43 @@
         <translation>від %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="233" />
+        <location filename="../src/SettingsPanel.cpp" line="234" />
         <source>Press the keys…</source>
         <translation>Натисніть клавіші…</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="458" />
+        <location filename="../src/SettingsPanel.cpp" line="459" />
         <source>On</source>
         <translation>Увімк.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="458" />
+        <location filename="../src/SettingsPanel.cpp" line="459" />
         <source>Off</source>
         <translation>Вимк.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="610" />
+        <location filename="../src/SettingsPanel.cpp" line="611" />
         <source>not assigned</source>
         <translation type="unfinished">не призначено</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="624" />
+        <location filename="../src/SettingsPanel.cpp" line="625" />
         <source>Add Ctrl or Alt: a plain letter would be taken from the file list.</source>
         <translation>Додайте Ctrl або Alt: проста літера заважала б введенню у списку файлів.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="631" />
+        <location filename="../src/SettingsPanel.cpp" line="632" />
         <source>Already used by “%1”. Press the same keys again to take it over.</source>
         <translation>Вже зайнято: «%1». Натисніть ті самі клавіші ще раз, щоб забрати.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="770" />
+        <location filename="../src/SettingsPanel.cpp" line="771" />
         <source>Click again to reset</source>
         <translation>Клацніть ще раз для скидання</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="773" />
-        <location filename="../src/SettingsPanel.cpp" line="778" />
+        <location filename="../src/SettingsPanel.cpp" line="774" />
+        <location filename="../src/SettingsPanel.cpp" line="779" />
         <source>Reset settings</source>
         <translation>Скинути налаштування</translation>
     </message>
@@ -1611,7 +1611,7 @@
     </message>
     <message>
         <location filename="../src/Settings.cpp" line="59" />
-        <location filename="../src/Settings.cpp" line="127" />
+        <location filename="../src/Settings.cpp" line="129" />
         <source>System</source>
         <translation>Системна</translation>
     </message>
@@ -1704,6 +1704,7 @@
         <location filename="../src/Settings.cpp" line="81" />
         <location filename="../src/Settings.cpp" line="85" />
         <location filename="../src/Settings.cpp" line="87" />
+        <location filename="../src/Settings.cpp" line="89" />
         <source>Layout</source>
         <translation>Макет</translation>
     </message>
@@ -1764,276 +1765,286 @@
     </message>
     <message>
         <location filename="../src/Settings.cpp" line="85" />
+        <source>Thumbnails</source>
+        <translation>Мініатюри</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="86" />
+        <source>Pictures are shown as small previews in the icon view.</source>
+        <translation>Зображення показуються маленькими превʼю в режимі піктограм.</translation>
+    </message>
+    <message>
+        <location filename="../src/Settings.cpp" line="87" />
         <source>Preview panel</source>
         <translation>Панель попереднього перегляду</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="86" />
+        <location filename="../src/Settings.cpp" line="88" />
         <source>It hides itself in narrow windows.</source>
         <translation>У вузьких вікнах вона ховається сама.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="87" />
+        <location filename="../src/Settings.cpp" line="89" />
         <source>Sidebar</source>
         <translation>Бічна панель</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="88" />
-        <location filename="../src/Settings.cpp" line="92" />
-        <location filename="../src/Settings.cpp" line="95" />
+        <location filename="../src/Settings.cpp" line="90" />
+        <location filename="../src/Settings.cpp" line="94" />
+        <location filename="../src/Settings.cpp" line="97" />
         <source>Text and icons</source>
         <translation>Текст і піктограми</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="88" />
+        <location filename="../src/Settings.cpp" line="90" />
         <source>Icons</source>
         <translation>Піктограми</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="89" />
+        <location filename="../src/Settings.cpp" line="91" />
         <source>The colors of the file icons. Theme: as the theme says.</source>
         <translation>Кольори піктограм файлів. «Theme»: як задано в темі.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="91" />
+        <location filename="../src/Settings.cpp" line="93" />
         <source>Color</source>
         <translation>Кольорові</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="91" />
+        <location filename="../src/Settings.cpp" line="93" />
         <source>Mono</source>
         <translation>Монохромні</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="92" />
+        <location filename="../src/Settings.cpp" line="94" />
         <source>Font</source>
         <translation>Шрифт</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="93" />
+        <location filename="../src/Settings.cpp" line="95" />
         <source>The name of an installed font, for example JetBrains Mono. Empty: the font of the theme.</source>
         <translation>Назва встановленого шрифту, наприклад JetBrains Mono. Порожньо: шрифт теми.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="94" />
+        <location filename="../src/Settings.cpp" line="96" />
         <source>font of the theme</source>
         <translation>шрифт теми</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="96" />
+        <location filename="../src/Settings.cpp" line="98" />
         <source>Font size</source>
         <translation>Розмір шрифту</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="96" />
+        <location filename="../src/Settings.cpp" line="98" />
         <source>In pixels. Theme: as the theme says.</source>
         <translation>У пікселях. «Theme»: як задано в темі.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="103" />
         <location filename="../src/Settings.cpp" line="105" />
+        <location filename="../src/Settings.cpp" line="107" />
         <source>General</source>
         <translation>Загальні</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="103" />
+        <location filename="../src/Settings.cpp" line="105" />
         <source>Animations</source>
         <translation>Анімації</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="104" />
+        <location filename="../src/Settings.cpp" line="106" />
         <source>Master switch. Off: everything appears at once.</source>
         <translation>Головний перемикач. Вимк.: усе з’являється одразу.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="105" />
+        <location filename="../src/Settings.cpp" line="107" />
         <source>Speed</source>
         <translation>Швидкість</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="107" />
+        <location filename="../src/Settings.cpp" line="109" />
         <source>Fast</source>
         <translation>Швидко</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="107" />
+        <location filename="../src/Settings.cpp" line="109" />
         <source>Normal</source>
         <translation>Нормально</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="107" />
+        <location filename="../src/Settings.cpp" line="109" />
         <source>Slow</source>
         <translation>Повільно</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="108" />
         <location filename="../src/Settings.cpp" line="110" />
+        <location filename="../src/Settings.cpp" line="112" />
         <source>Cards</source>
         <translation>Картки</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="108" />
+        <location filename="../src/Settings.cpp" line="110" />
         <source>Animate cards</source>
         <translation>Анімувати картки</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="109" />
+        <location filename="../src/Settings.cpp" line="111" />
         <source>Settings, compress and other cards fade in and out.</source>
         <translation>Картки налаштувань, стиснення та інші плавно з’являються і зникають.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="110" />
+        <location filename="../src/Settings.cpp" line="112" />
         <source>Card style</source>
         <translation>Стиль карток</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="112" />
+        <location filename="../src/Settings.cpp" line="114" />
         <source>Fade and rise</source>
         <translation>Поява зі зсувом</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="112" />
+        <location filename="../src/Settings.cpp" line="114" />
         <source>Fade</source>
         <translation>Плавна поява</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="91" />
-        <location filename="../src/Settings.cpp" line="99" />
-        <location filename="../src/Settings.cpp" line="113" />
+        <location filename="../src/Settings.cpp" line="93" />
+        <location filename="../src/Settings.cpp" line="101" />
+        <location filename="../src/Settings.cpp" line="115" />
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="114" />
+        <location filename="../src/Settings.cpp" line="116" />
         <source>Animate theme changes</source>
         <translation>Анімувати зміну теми</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="114" />
+        <location filename="../src/Settings.cpp" line="116" />
         <source>The old look is wiped away by the new one.</source>
         <translation>Старий вигляд стирається новим.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="116" />
         <location filename="../src/Settings.cpp" line="118" />
         <location filename="../src/Settings.cpp" line="120" />
         <location filename="../src/Settings.cpp" line="122" />
+        <location filename="../src/Settings.cpp" line="124" />
         <source>List</source>
         <translation>Список</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="116" />
+        <location filename="../src/Settings.cpp" line="118" />
         <source>Show hidden files</source>
         <translation>Показувати приховані файли</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="117" />
+        <location filename="../src/Settings.cpp" line="119" />
         <source>Files and folders whose names start with a dot.</source>
         <translation>Файли й теки, імена яких починаються з крапки.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="118" />
+        <location filename="../src/Settings.cpp" line="120" />
         <source>Git status</source>
         <translation>Статус Git</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="119" />
+        <location filename="../src/Settings.cpp" line="121" />
         <source>Marks of changed files and the branch name in git folders.</source>
         <translation>Позначки змінених файлів і назва гілки в теках git.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="120" />
+        <location filename="../src/Settings.cpp" line="122" />
         <source>Open with a single click</source>
         <translation>Відкривати одним клацанням</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="121" />
+        <location filename="../src/Settings.cpp" line="123" />
         <source>A click opens a file or a folder. Ctrl or Shift + click selects.</source>
         <translation>Клацання відкриває файл або теку. Ctrl або Shift + клацання виділяє.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="122" />
+        <location filename="../src/Settings.cpp" line="124" />
         <source>Date format</source>
         <translation>Формат дати</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="128" />
+        <location filename="../src/Settings.cpp" line="130" />
         <source>Archives</source>
         <translation>Архіви</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="128" />
+        <location filename="../src/Settings.cpp" line="130" />
         <source>Open archives like folders</source>
         <translation>Відкривати архіви як теки</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="129" />
+        <location filename="../src/Settings.cpp" line="131" />
         <source>Enter on an archive shows its contents; otherwise the default program opens it.</source>
         <translation>Enter на архіві показує його вміст; інакше його відкриває програма за замовчуванням.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="130" />
-        <location filename="../src/Settings.cpp" line="134" />
+        <location filename="../src/Settings.cpp" line="132" />
+        <location filename="../src/Settings.cpp" line="136" />
         <source>Safety</source>
         <translation>Безпека</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="130" />
+        <location filename="../src/Settings.cpp" line="132" />
         <source>Ask before moving to the trash</source>
         <translation>Питати перед переміщенням до смітника</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="131" />
+        <location filename="../src/Settings.cpp" line="133" />
         <source>The trash can always be restored from.</source>
         <translation>Зі смітника завжди можна відновити.</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="133" />
+        <location filename="../src/Settings.cpp" line="135" />
         <source>Folders only</source>
         <translation>Лише теки</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="133" />
+        <location filename="../src/Settings.cpp" line="135" />
         <source>Always</source>
         <translation>Завжди</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="133" />
+        <location filename="../src/Settings.cpp" line="135" />
         <source>Never</source>
         <translation>Ніколи</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="134" />
+        <location filename="../src/Settings.cpp" line="136" />
         <source>When a name is taken (paste)</source>
         <translation>Якщо ім’я зайняте (вставлення)</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="135" />
+        <location filename="../src/Settings.cpp" line="137" />
         <source>Keep both saves the new file as "name copy.ext".</source>
         <translation>«Залишити обидва» зберігає новий файл як «name copy.ext».</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="136" />
+        <location filename="../src/Settings.cpp" line="138" />
         <source>Ask</source>
         <translation>Питати</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="136" />
+        <location filename="../src/Settings.cpp" line="138" />
         <source>Keep both</source>
         <translation>Залишити обидва</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="138" />
+        <location filename="../src/Settings.cpp" line="140" />
         <source>Vim</source>
         <translation>Vim</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="138" />
+        <location filename="../src/Settings.cpp" line="140" />
         <source>Vim mode</source>
         <translation>Режим Vim</translation>
     </message>
     <message>
-        <location filename="../src/Settings.cpp" line="139" />
+        <location filename="../src/Settings.cpp" line="141" />
         <source>h j k l, gg, G, yy, dd, p, v, Space and counts like 5j. Press ? in the list for help.</source>
         <translation>h j k l, gg, G, yy, dd, p, v, Space і лічильники на кшталт 5j. Натисніть ? у списку для довідки.</translation>
     </message>
@@ -2041,215 +2052,215 @@
 <context>
     <name>SettingsPanel</name>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="315" />
-        <location filename="../src/SettingsPanel.cpp" line="573" />
+        <location filename="../src/SettingsPanel.cpp" line="316" />
+        <location filename="../src/SettingsPanel.cpp" line="574" />
         <source>Settings</source>
         <translation>Налаштування</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="336" />
+        <location filename="../src/SettingsPanel.cpp" line="337" />
         <source>General</source>
         <translation>Загальні</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="336" />
+        <location filename="../src/SettingsPanel.cpp" line="337" />
         <source>Appearance</source>
         <translation>Вигляд</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="337" />
+        <location filename="../src/SettingsPanel.cpp" line="338" />
         <source>Animation</source>
         <translation>Анімація</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="337" />
-        <location filename="../src/SettingsPanel.cpp" line="740" />
+        <location filename="../src/SettingsPanel.cpp" line="338" />
+        <location filename="../src/SettingsPanel.cpp" line="741" />
         <source>Files</source>
         <translation>Файли</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="338" />
+        <location filename="../src/SettingsPanel.cpp" line="339" />
         <source>Keyboard</source>
         <translation>Клавіатура</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="338" />
+        <location filename="../src/SettingsPanel.cpp" line="339" />
         <source>Plugins</source>
         <translation>Плагіни</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="339" />
+        <location filename="../src/SettingsPanel.cpp" line="340" />
         <source>About</source>
         <translation>Про програму</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="527" />
+        <location filename="../src/SettingsPanel.cpp" line="528" />
         <source>Theme</source>
         <translation>Тема</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="569" />
+        <location filename="../src/SettingsPanel.cpp" line="570" />
         <source>Shortcuts</source>
         <translation>Скорочення клавіш</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="570" />
+        <location filename="../src/SettingsPanel.cpp" line="571" />
         <source>Click a shortcut and press the new keys. Backspace clears it, Esc cancels.</source>
         <translation>Натисніть на комбінацію і введіть нові клавіші. Backspace очищає, Esc скасовує.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="572" />
+        <location filename="../src/SettingsPanel.cpp" line="573" />
         <source>Command palette</source>
         <translation>Палітра команд</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="574" />
+        <location filename="../src/SettingsPanel.cpp" line="575" />
         <source>Vim mode on / off</source>
         <translation>Режим Vim увімк. / вимк.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="575" />
+        <location filename="../src/SettingsPanel.cpp" line="576" />
         <source>Dual pane</source>
         <translation>Подвійна панель</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="576" />
+        <location filename="../src/SettingsPanel.cpp" line="577" />
         <source>Sidebar</source>
         <translation>Бічна панель</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="577" />
+        <location filename="../src/SettingsPanel.cpp" line="578" />
         <source>Focus the sidebar</source>
         <translation>Фокус на бічну панель</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="578" />
+        <location filename="../src/SettingsPanel.cpp" line="579" />
         <source>Bookmark this folder</source>
         <translation>Додати теку до закладок</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="579" />
+        <location filename="../src/SettingsPanel.cpp" line="580" />
         <source>Next theme</source>
         <translation>Наступна тема</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="580" />
+        <location filename="../src/SettingsPanel.cpp" line="581" />
         <source>Parent folder</source>
         <translation>Батьківська тека</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="581" />
+        <location filename="../src/SettingsPanel.cpp" line="582" />
         <source>Back</source>
         <translation>Назад</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="582" />
+        <location filename="../src/SettingsPanel.cpp" line="583" />
         <source>Forward</source>
         <translation>Вперед</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="583" />
+        <location filename="../src/SettingsPanel.cpp" line="584" />
         <source>Switch pane</source>
         <translation>Перемкнути панель</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="584" />
+        <location filename="../src/SettingsPanel.cpp" line="585" />
         <source>New tab</source>
         <translation>Нова вкладка</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="585" />
+        <location filename="../src/SettingsPanel.cpp" line="586" />
         <source>Close tab</source>
         <translation>Закрити вкладку</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="586" />
+        <location filename="../src/SettingsPanel.cpp" line="587" />
         <source>Reopen closed tab</source>
         <translation>Відкрити закриту вкладку знову</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="587" />
+        <location filename="../src/SettingsPanel.cpp" line="588" />
         <source>Next tab</source>
         <translation>Наступна вкладка</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="588" />
+        <location filename="../src/SettingsPanel.cpp" line="589" />
         <source>Previous tab</source>
         <translation>Попередня вкладка</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="602" />
+        <location filename="../src/SettingsPanel.cpp" line="603" />
         <source>Default: %1</source>
         <translation>За замовчуванням: %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="661" />
+        <location filename="../src/SettingsPanel.cpp" line="662" />
         <source>Reset shortcuts</source>
         <translation>Скинути комбінації</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="673" />
+        <location filename="../src/SettingsPanel.cpp" line="674" />
         <source>Open plugins folder</source>
         <translation>Відкрити теку плагінів</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="674" />
+        <location filename="../src/SettingsPanel.cpp" line="675" />
         <source>Rescan</source>
         <translation>Пересканувати</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="696" />
+        <location filename="../src/SettingsPanel.cpp" line="697" />
         <source>No plugins found. Put them into the plugins folder.</source>
         <translation>Плагіни не знайдено. Покладіть їх до теки плагінів.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="710" />
+        <location filename="../src/SettingsPanel.cpp" line="711" />
         <source>Error: %1</source>
         <translation>Помилка: %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="711" />
-        <location filename="../src/SettingsPanel.cpp" line="718" />
+        <location filename="../src/SettingsPanel.cpp" line="712" />
+        <location filename="../src/SettingsPanel.cpp" line="719" />
         <source>Off</source>
         <translation>Вимк.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="718" />
+        <location filename="../src/SettingsPanel.cpp" line="719" />
         <source>On</source>
         <translation>Увімк.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="733" />
+        <location filename="../src/SettingsPanel.cpp" line="734" />
         <source>Ebony %1</source>
         <translation>Ebony %1</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="738" />
+        <location filename="../src/SettingsPanel.cpp" line="739" />
         <source>A keyboard-first file manager.</source>
         <translation>Файловий менеджер, орієнтований на клавіатуру.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="753" />
+        <location filename="../src/SettingsPanel.cpp" line="754" />
         <source>Open config file</source>
         <translation>Відкрити файл конфігурації</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="754" />
+        <location filename="../src/SettingsPanel.cpp" line="755" />
         <source>Open themes folder</source>
         <translation>Відкрити теку тем</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="763" />
+        <location filename="../src/SettingsPanel.cpp" line="764" />
         <source>Reset</source>
         <translation>Скинути</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="764" />
+        <location filename="../src/SettingsPanel.cpp" line="765" />
         <source>Sets every option of the Settings card back to its default. Bookmarks, shortcuts and plugins stay as they are.</source>
         <translation>Повертає всі параметри картки налаштувань до типових значень. Закладки, скорочення клавіш і плагіни залишаються як є.</translation>
     </message>
     <message>
-        <location filename="../src/SettingsPanel.cpp" line="766" />
+        <location filename="../src/SettingsPanel.cpp" line="767" />
         <source>Reset settings</source>
         <translation>Скинути налаштування</translation>
     </message>
