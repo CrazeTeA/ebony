@@ -13,6 +13,7 @@
 namespace mango::anim {
 inline bool enabled() { return Settings::instance().flag(QStringLiteral("anim/enabled")); }
 inline bool cards() { return enabled() && Settings::instance().flag(QStringLiteral("anim/cards")); }
+inline bool zen() { return enabled() && Settings::instance().flag(QStringLiteral("anim/zen")); }
 
 // A time in ms multiplied by the speed option.
 inline int scaled(int ms) {

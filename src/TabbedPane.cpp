@@ -35,6 +35,27 @@ public:
 
   explicit EqualTabBar(QWidget *parent = nullptr) : QTabBar(parent) { setMouseTracking(true); }
 
+  // Zen mode: the bar grows from nothing to its full height (the tab widget lays itself out by the size hint).
+  void setReveal(double t) {
+    t = std::clamp(t, 0.0, 1.0);
+    if (qFuzzyCompare(reveal_ + 1.0, t + 1.0)) {
+      return;
+    }
+    reveal_ = t;
+    updateGeometry();
+    update();
+  }
+  QSize sizeHint() const override {
+    QSize s = QTabBar::sizeHint();
+    s.setHeight(qRound(s.height() * reveal_));
+    return s;
+  }
+  QSize minimumSizeHint() const override {
+    QSize s = QTabBar::minimumSizeHint();
+    s.setHeight(qRound(s.height() * reveal_));
+    return s;
+  }
+
 protected:
   QSize tabSizeHint(int index) const override {
     const QSize base = QTabBar::tabSizeHint(index);
@@ -118,6 +139,7 @@ private:
 
   int hover_ = -1;
   int pressed_ = -1;
+  double reveal_ = 1.0;
 };
 
 class EqualTabWidget : public QTabWidget {
@@ -220,7 +242,7 @@ bool TabbedPane::closeTab(int index) {
   }
   emit paneRemoved(p);
   tabs_->removeTab(index); // currentChanged arrives if the current tab changes
-  p->deleteLater();
+  p->releaseLater(); // not deleteLater(): see FileSystemPane::releaseLater
   return true;
 }
 
@@ -260,4 +282,33 @@ bool TabbedPane::eventFilter(QObject *o, QEvent *e) {
     }
   }
   return QWidget::eventFilter(o, e);
+}
+
+void TabbedPane::setBarHidden(bool hidden) {
+  if (barHidden_ == hidden) {
+    return;
+  }
+  barHidden_ = hidden;
+  auto *bar = static_cast<EqualTabBar *>(tabs_->tabBar());
+  tabs_->tabBar()->setAutoHide(!hidden); // hidden: shown and hidden by hand; otherwise: only with several tabs
+  if (hidden) {
+    tabs_->tabBar()->hide();
+  } else {
+    bar->setReveal(1.0);
+    tabs_->tabBar()->setVisible(tabs_->count() > 1);
+  }
+}
+
+void TabbedPane::peekBar(bool show) {
+  if (barHidden_) {
+    tabs_->tabBar()->setVisible(show && tabs_->count() > 1);
+  }
+}
+
+void TabbedPane::setBarReveal(double t) {
+  if (!barHidden_) {
+    return;
+  }
+  static_cast<EqualTabBar *>(tabs_->tabBar())->setReveal(t);
+  tabs_->tabBar()->setVisible(t > 0.0 && tabs_->count() > 1);
 }

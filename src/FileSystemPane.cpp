@@ -2081,7 +2081,7 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
       emit pasteRequested();
       return true;
     case Qt::Key_L:
-      crumbs_->startEdit();
+      startAddressEdit();
       return true;
     case Qt::Key_N:
       newFile();
@@ -2491,4 +2491,154 @@ QStringList FileSystemPane::pickedPaths() const {
     }
   }
   return out;
+}
+
+// ---------- Zen mode: the address bar ----------
+
+void FileSystemPane::setAddressHidden(bool hidden) {
+  if (addressHidden_ == hidden) {
+    return;
+  }
+  addressHidden_ = hidden;
+  crumbs_->setVisible(!hidden);
+  branch_->setVisible(!hidden);
+}
+
+void FileSystemPane::peekAddress(bool show) {
+  if (addressHidden_) {
+    crumbs_->setVisible(show);
+    branch_->setVisible(show);
+  }
+}
+
+bool FileSystemPane::addressEditing() const { return crumbs_->editing(); }
+
+void FileSystemPane::startAddressEdit() {
+  if (addressReveal_ < 1.0) {
+    setAddressReveal(1.0); // the path bar is out of the way (zen mode): it comes back at once
+  }
+  crumbs_->startEdit();
+}
+
+int FileSystemPane::contentTop() const { return stack_->mapTo(this, QPoint(0, 0)).y(); }
+
+void FileSystemPane::setAddressReveal(double t) {
+  t = std::clamp(t, 0.0, 1.0);
+  if (qFuzzyCompare(addressReveal_ + 1.0, t + 1.0)) {
+    return;
+  }
+  addressReveal_ = t;
+  if (addressFloating_) {
+    placeAddress();
+    return;
+  }
+  const int full = mango::theme::metrics::rowHeight + 4; // the same height as BreadcrumbBar has
+  crumbs_->setFixedHeight(qRound(full * t));
+  crumbs_->setVisible(t > 0.0);
+  branch_->setVisible(t > 0.0);
+}
+
+// Zen mode: the row of the path bar leaves the layout of the pane, so the list does not move or resize
+// when the bar comes and goes. The bar floats over the list in a card.
+void FileSystemPane::setAddressFloating(bool on) {
+  if (addressFloating_ == on) {
+    return;
+  }
+  auto *l = qobject_cast<QVBoxLayout *>(layout());
+  if (l == nullptr) {
+    return;
+  }
+  if (on) {
+    for (int i = 0; i < l->count() && addressRow_ == nullptr; ++i) {
+      QLayout *row = l->itemAt(i)->layout();
+      if (row == nullptr) {
+        continue;
+      }
+      for (int j = 0; j < row->count(); ++j) {
+        if (row->itemAt(j)->widget() == crumbs_) {
+          l->takeAt(i);
+          addressRow_ = qobject_cast<QBoxLayout *>(row);
+          break;
+        }
+      }
+    }
+    if (addressRow_ == nullptr) {
+      return;
+    }
+    addressRow_->removeWidget(crumbs_);
+    addressRow_->removeWidget(branch_);
+    addressBox_ = new QFrame(this);
+    addressBox_->setObjectName(QStringLiteral("Overlay"));
+    auto *h = new QHBoxLayout(addressBox_);
+    h->setContentsMargins(4, 2, 8, 2);
+    h->setSpacing(6);
+    h->addWidget(crumbs_, 1);
+    h->addWidget(branch_);
+    crumbs_->setFixedHeight(mango::theme::metrics::rowHeight + 4);
+    crumbs_->show();
+    branch_->show();
+    addressFloating_ = true;
+    addressBox_->setVisible(addressReveal_ > 0.0);
+    placeAddress();
+  } else {
+    addressFloating_ = false;
+    if (addressBox_ != nullptr) {
+      crumbs_->setParent(this);
+      branch_->setParent(this);
+      delete addressBox_;
+      addressBox_ = nullptr;
+    }
+    if (addressRow_ != nullptr) {
+      addressRow_->insertWidget(0, crumbs_, 1);
+      addressRow_->addWidget(branch_);
+      l->insertLayout(0, addressRow_);
+      addressRow_ = nullptr;
+    }
+    crumbs_->show();
+    branch_->show();
+  }
+}
+
+// The card slides down from above the top edge of the pane.
+void FileSystemPane::placeAddress() {
+  if (!addressFloating_ || addressBox_ == nullptr) {
+    return;
+  }
+  const int h = addressBox_->sizeHint().height();
+  const int top = 4;
+  const int y = qRound(top - (h + top) * (1.0 - addressReveal_));
+  const QRect r(8, y, std::max(100, width() - 16), h);
+  addressBox_->setVisible(addressReveal_ > 0.0);
+  if (addressBox_->geometry() != r) {
+    addressBox_->setGeometry(r);
+  }
+  addressBox_->raise();
+}
+
+int FileSystemPane::topInset() const {
+  int top = stack_->mapTo(this, QPoint(0, 0)).y();
+  if (addressFloating_ && addressBox_ != nullptr && addressBox_->isVisible()) {
+    top = std::max(top, addressBox_->geometry().bottom() + 1);
+  }
+  return top;
+}
+
+void FileSystemPane::resizeEvent(QResizeEvent *e) {
+  QFrame::resizeEvent(e);
+  placeAddress();
+}
+
+// The destructor waits for the thread that computes folder sizes; in a big folder that takes seconds and the
+// window would not answer. So the pane first goes out of sight and stops the work, and is deleted afterwards.
+void FileSystemPane::releaseLater() {
+  hide();
+  ++scanGen_; // the size scan stops at its next check
+  auto *timer = new QTimer(this);
+  timer->setInterval(100);
+  connect(timer, &QTimer::timeout, this, [this] {
+    if (sizePool_.activeThreadCount() == 0) {
+      deleteLater();
+    }
+  });
+  timer->start();
 }

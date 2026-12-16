@@ -84,6 +84,9 @@ const QList<Option> &all() {
              {QObject::tr("Details"), QObject::tr("Names only")}),
       flag(QStringLiteral("view/thumbnails"), P("appearance"), QObject::tr("Layout"), QObject::tr("Thumbnails"),
            QObject::tr("Pictures are shown as small previews in the icon view."), true),
+      flag(QStringLiteral("view/zen"), P("appearance"), QObject::tr("Layout"), QObject::tr("Zen mode"),
+           QObject::tr("The sidebar, tabs and address bar are hidden; they appear when the mouse touches the left or top edge of the window. The preview and the status bar stay."),
+           false),
       flag(QStringLiteral("view/preview"), P("appearance"), QObject::tr("Layout"), QObject::tr("Preview panel"),
            QObject::tr("It hides itself in narrow windows."), true),
       flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Layout"), QObject::tr("Sidebar"), QString(), true),
@@ -114,6 +117,8 @@ const QList<Option> &all() {
            {QObject::tr("Fade and rise"), QObject::tr("Fade")}),
     flag(QStringLiteral("appearance/themeAnimation"), P("animation"), QObject::tr("Theme"),
          QObject::tr("Animate theme changes"), QObject::tr("The old look is wiped away by the new one."), true),
+      flag(QStringLiteral("anim/zen"), P("animation"), QObject::tr("Zen mode"), QObject::tr("Animate zen mode"),
+           QObject::tr("The sidebar slides in from the left, the tabs and the address bar slide down."), true),
       // ---- Files ----
       flag(QStringLiteral("files/showHidden"), P("files"), QObject::tr("List"), QObject::tr("Show hidden files"),
            QObject::tr("Files and folders whose names start with a dot."), true),

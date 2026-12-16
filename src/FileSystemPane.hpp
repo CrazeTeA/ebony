@@ -17,6 +17,7 @@
 #include <QPersistentModelIndex>
 
 class QAbstractItemView;
+class QBoxLayout;
 class QFileSystemModel;
 class QSortFilterProxyModel;
 class QTreeView;
@@ -59,6 +60,15 @@ public:
   void setCompact(bool on);
   void applyViewOptions(); // icon size of the grid, columns of the list (Settings: view/iconSize, view/listStyle)
   void setGridMode(bool on);
+  void releaseLater(); // closing a tab: the pane is deleted when its background work has stopped
+  void setAddressHidden(bool hidden); // zen mode: the path bar and the git branch are out of the way
+  int contentTop() const; // where the list starts (below the path bar), in the coordinates of the pane
+  void setAddressFloating(bool on); // zen mode: the path bar floats over the list instead of taking room
+  int topInset() const;             // where free room for floating things starts (below the path bar)
+  void setAddressReveal(double t); // zen mode: 0 = the path bar is hidden ... 1 = its full height
+  void peekAddress(bool show);        // ... and come back for a while
+  bool addressEditing() const;        // the path is being typed
+  void startAddressEdit();            // Ctrl+L: shows the path bar if it is hidden, then starts the input
   void setVimMode(bool on); // vim letters (hjkl, gg, G, v, Space) only while it is on
   void setActive(bool on);
   void focusView();
@@ -109,6 +119,7 @@ public:
 protected:
   bool eventFilter(QObject *, QEvent *) override;
   void showEvent(QShowEvent *) override;
+  void resizeEvent(QResizeEvent *) override;
 
 private:
   QAbstractItemView *view() const;
@@ -119,6 +130,7 @@ private:
   void openIndex(const QModelIndex &);
   void showContextMenu(const QPoint &viewportPos, const QPoint &globalPos);
   void refreshGit();
+  void placeAddress();
   void scanDirSizes();
   void updateSummary();
   void tryRestore(bool final);
@@ -179,6 +191,11 @@ private:
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
   bool gridMode_ = false;
+  bool addressHidden_ = false;
+  double addressReveal_ = 1.0;
+  bool addressFloating_ = false;
+  QFrame *addressBox_ = nullptr;  // the card the path bar lives in while it floats
+  QBoxLayout *addressRow_ = nullptr; // the row of the pane layout it has been taken from
   bool compact_ = false;       // narrow window: the Size and Date columns are hidden
   QElapsedTimer clickOpened_;  // a single click has just opened an item (see openIndex)
   QTimer *bgTimer_ = nullptr;

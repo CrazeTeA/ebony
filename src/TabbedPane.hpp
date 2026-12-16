@@ -27,6 +27,9 @@ public:
   bool reopenClosed();
   void selectTab(int index);
   void cycle(int step);
+  void setBarHidden(bool hidden); // zen mode: the tab bar is shown only while peekBar(true)
+  void peekBar(bool show);
+  void setBarReveal(double t); // zen mode: 0 = hidden ... 1 = the full height
 
 signals:
   void currentPaneChanged(FileSystemPane *pane);
@@ -39,5 +42,6 @@ private:
   FileSystemPane *paneAt(int index) const;
   QTabWidget *tabs_;
   Wire wire_;
+  bool barHidden_ = false;
   QStringList closed_; // пути закрытых вкладок, последние первыми
 };

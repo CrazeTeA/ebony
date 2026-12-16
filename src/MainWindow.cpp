@@ -13,7 +13,10 @@
 #include "Sidebar.hpp"
 #include "TabbedPane.hpp"
 #include "Theme.hpp"
+#include <QApplication>
+#include <QBoxLayout>
 #include <QClipboard>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -46,6 +49,58 @@
 #include "Anim.hpp"
 #include "Language.hpp"
 #include "StartupTrace.hpp"
+#include <QDebug>
+#include <QElapsedTimer>
+
+namespace {
+// EBONY_TRACE_ZEN=1: how long the frames of the zen animations take; one line is printed when an animation ends.
+bool zenTraceOn() {
+  static const bool on = qEnvironmentVariableIntValue("EBONY_TRACE_ZEN") > 0;
+  return on;
+}
+
+struct ZenFrames {
+  int n = 0;
+  qint64 workNs = 0;
+  qint64 maxWorkNs = 0;
+  qint64 maxGapNs = 0;
+  QElapsedTimer last;
+};
+ZenFrames g_zenFrames[2];
+
+void zenFrame(int part, qint64 workNs) {
+  if (!zenTraceOn()) {
+    return;
+  }
+  ZenFrames &f = g_zenFrames[part];
+  if (f.n == 0) {
+    f.last.start();
+  } else {
+    f.maxGapNs = std::max(f.maxGapNs, f.last.nsecsElapsed());
+    f.last.restart();
+  }
+  ++f.n;
+  f.workNs += workNs;
+  f.maxWorkNs = std::max(f.maxWorkNs, workNs);
+}
+
+void zenFramesEnd(int part, const QObject *root) {
+  if (!zenTraceOn()) {
+    return;
+  }
+  ZenFrames &f = g_zenFrames[part];
+  if (f.n > 0) {
+    qInfo().noquote() << QStringLiteral("[zen] %1: %2 frames, our work avg %3 ms max %4 ms, longest gap %5 ms, objects %6")
+                             .arg(part == 0 ? QStringLiteral("sidebar") : QStringLiteral("top"))
+                             .arg(f.n)
+                             .arg(f.workNs / 1e6 / f.n, 0, 'f', 2)
+                             .arg(f.maxWorkNs / 1e6, 0, 'f', 2)
+                             .arg(f.maxGapNs / 1e6, 0, 'f', 1)
+                             .arg(root->findChildren<QObject *>().size());
+  }
+  f = ZenFrames();
+}
+} // namespace
 
 namespace {
 // Runs in a thread pool: QStorageInfo calls statvfs, which can block on a hung
@@ -560,12 +615,17 @@ MainWindow::MainWindow() {
        [this] { Settings::instance().set(QStringLiteral("view/sidebar"), !userSidebar_); });
   bind(QStringLiteral("focusSidebar"), [this] {
     Settings::instance().set(QStringLiteral("view/sidebar"), true);
+    if (zen_) {
+      zenShown_[0] = true; // in the zen mode the sidebar has to appear before it can take the focus
+      applyZen();
+    }
     sidebar_->focusSidebar();
   });
   bind(QStringLiteral("bookmark"), [this] { toggleBookmark(); });
   bind(QStringLiteral("toggleTheme"), [this] { cycleTheme(); });
   bind(QStringLiteral("toggleVim"), [this] { toggleVim(); });
   bind(QStringLiteral("settings"), [this] { openSettings(); });
+  bind(QStringLiteral("zen"), [this] { Settings::instance().set(QStringLiteral("view/zen"), !zen_); });
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
   bind(QStringLiteral("back"), [this] { goBack(); });
   bind(QStringLiteral("forward"), [this] { goForward(); });
@@ -585,6 +645,11 @@ MainWindow::MainWindow() {
     bind(QStringLiteral("tab%1").arg(i + 1), [this, i] { selectTab(i); });
   }
 
+  // Zen mode: a tab was opened or switched, so the tab bar shows for a moment.
+  for (TabbedPane *a : {areaL_, areaR_}) {
+    connect(a, &TabbedPane::currentPaneChanged, this, [this] { zenFlash(); });
+  }
+
   // A shortcut changed in the Settings card works at once.
   connect(keymap::notifier(), &KeymapNotifier::changed, this, [this](const QString &action) {
     const QList<QShortcut *> all = findChildren<QShortcut *>(QString(), Qt::FindDirectChildrenOnly);
@@ -601,6 +666,9 @@ MainWindow::MainWindow() {
   setActivePane(areaL_->current());
   areaL_->current()->focusView();
   applyLayout();
+  if (Settings::instance().flag(QStringLiteral("view/zen"))) {
+    setZen(true);
+  }
   tm.refreshSyntax(); // the preview highlighter is created after the theme was loaded: give it the theme palette
   startup::mark("end of the constructor");
 
@@ -705,6 +773,8 @@ void MainWindow::onSettingChanged(const QString &key) {
   } else if (key == QLatin1String("view/sidebar")) {
     userSidebar_ = st.flag(key);
     applyLayout();
+  } else if (key == QLatin1String("view/zen")) {
+    setZen(st.flag(key));
   } else if (key == QLatin1String("ui/language")) {
     if (st.text(key) != mango::i18n::choice()) {
       banner_->ask(tr("Restart Ebony to change the language?"), tr("Restart"), [this] { restartApp(); });
@@ -1368,6 +1438,17 @@ MainWindow::Layout MainWindow::layoutFor(int w, bool userPreview, bool userSideb
 }
 
 void MainWindow::applyLayout() {
+  // In the zen mode the usual layout is computed as if the sidebar were switched off (it floats over the list).
+  const bool sidebar = userSidebar_;
+  if (zen_) {
+    userSidebar_ = false;
+  }
+  applyLayoutBase();
+  userSidebar_ = sidebar;
+  applyZen();
+}
+
+void MainWindow::applyLayoutBase() {
   const Layout l = layoutFor(width(), userPreview_, userSidebar_);
   const bool wasHidden = preview_->isHidden();
   preview_->setVisible(l.preview);
@@ -1443,6 +1524,8 @@ void MainWindow::setupCommands() {
   // Individual commands "Theme: <name>" have the id prefix theme.; this one cycles through them.
   reg(QStringLiteral("view.nexttheme"), tr("Switch theme"), keymap::hint(QStringLiteral("toggleTheme")),
       [this] { cycleTheme(); });
+  reg(QStringLiteral("view.zen"), tr("Toggle zen mode"), keymap::hint(QStringLiteral("zen")),
+      [this] { Settings::instance().set(QStringLiteral("view/zen"), !zen_); });
   reg(QStringLiteral("view.vim"), tr("Toggle vim mode"), keymap::hint(QStringLiteral("toggleVim")),
     [this] { toggleVim(); });
   reg(QStringLiteral("app.settings"), tr("Settings"), keymap::hint(QStringLiteral("settings")),
@@ -1495,4 +1578,285 @@ void MainWindow::emptyTrash() {
   banner_->ask(tr("Empty the trash? Everything in it will be deleted permanently."), tr("Empty trash"), [this] {
     runInstant(tr("Emptying the trash…"), tr("Deleted: %1"), [] { return mango::fileops::emptyTrash(); });
   });
+}
+
+// ---------- Zen mode ----------
+
+// Everything except the file list is hidden; the parts come back at the edges of the window (see zenPoll()).
+void MainWindow::setZen(bool on) {
+  if (zen_ == on) {
+    return;
+  }
+  zen_ = on;
+  for (QVariantAnimation *a : zenAnim_) {
+    if (a != nullptr) {
+      a->stop();
+    }
+  }
+  zenT_[0] = zenT_[1] = 0.0;
+  if (on) {
+    if (sidebar_->width() > 40) {
+      zenSideW_ = sidebar_->width();
+    }
+    // The sidebar floats over the list: it leaves the layout, so it does not take any room.
+    sidebarHome_ = sidebar_->parentWidget();
+    if (sidebarHome_ != nullptr && sidebarHome_->layout() != nullptr) {
+      sidebarHome_->layout()->removeWidget(sidebar_);
+    }
+    sidebar_->setParent(centralWidget());
+    for (int i = 0; i < 4; ++i) {
+      zenShown_[i] = false;
+      zenTicks_[i] = 0;
+    }
+    if (zenTimer_ == nullptr) {
+      zenTimer_ = new QTimer(this);
+      zenTimer_->setInterval(60);
+      connect(zenTimer_, &QTimer::timeout, this, &MainWindow::zenPoll);
+    }
+    zenTimer_->start();
+    if (isVisible()) { // not at the start of the program: only when the mode is switched on
+      banner_->showInfo(tr("Zen mode: move the mouse to the top or left edge of the window to show the panels"), 3500);
+    }
+  } else {
+    if (zenTimer_ != nullptr) {
+      zenTimer_->stop();
+    }
+    for (TabbedPane *a : {areaL_, areaR_}) {
+      a->setBarHidden(false);
+    }
+    for (FileSystemPane *p : allPanes()) {
+      p->setAddressFloating(false);
+      p->setAddressReveal(1.0);
+    }
+    statusBar()->show();
+    if (zenSlide_ != nullptr) {
+      zenSlide_->hide();
+    }
+    if (sidebarHome_ != nullptr) {
+      sidebar_->setParent(sidebarHome_);
+      if (auto *box = qobject_cast<QBoxLayout *>(sidebarHome_->layout())) {
+        box->insertWidget(0, sidebar_);
+      }
+    }
+  }
+  applyLayout();
+}
+
+// Puts the parts of the window into the state that zenShown_ says. Called after the usual layout.
+void MainWindow::applyZen() {
+  if (!zen_) {
+    return;
+  }
+  zenGo(0, zenShown_[0] && userSidebar_); // the sidebar, at the left edge
+  zenGo(1, zenShown_[1]);                 // the tabs and the address bars, at the top edge
+  zenApply();
+  if (sidebar_->isVisible()) {
+    QTimer::singleShot(0, this, [this] { placeZenSidebar(); }); // again after the layout has caught up
+  }
+}
+
+// Moves one of the two zen parts towards "shown" or "hidden": smoothly, or at once if the animations are off.
+void MainWindow::zenGo(int part, bool on) {
+  const double target = on ? 1.0 : 0.0;
+  const bool running = zenAnim_[part] != nullptr && zenAnim_[part]->state() == QAbstractAnimation::Running;
+  if (qFuzzyCompare(zenT_[part] + 1.0, target + 1.0) && !running) {
+    return;
+  }
+  if (running && qFuzzyCompare(zenAnim_[part]->endValue().toDouble() + 1.0, target + 1.0)) {
+    return; // already on its way there
+  }
+  if (zenAnim_[part] != nullptr) {
+    zenAnim_[part]->stop();
+  }
+  if (!mango::anim::zen()) {
+    zenT_[part] = target;
+    zenApply();
+    return;
+  }
+  if (zenAnim_[part] == nullptr) {
+    zenAnim_[part] = new QVariantAnimation(this);
+    connect(zenAnim_[part], &QVariantAnimation::valueChanged, this, [this, part](const QVariant &v) {
+      QElapsedTimer work;
+      work.start();
+      zenT_[part] = v.toDouble();
+      zenApply();
+      zenFrame(part, work.nsecsElapsed());
+    });
+    connect(zenAnim_[part], &QAbstractAnimation::finished, this, [this, part] { zenFramesEnd(part, this); });
+  }
+  QVariantAnimation *a = zenAnim_[part];
+  // An animation that has run reports a value as soon as its values are changed: that moved the sidebar
+  // to the end of the way before the slide began. So nothing is reported until it starts.
+  a->blockSignals(true);
+  a->setStartValue(zenT_[part]);
+  a->setEndValue(target);
+  a->setEasingCurve(on ? QEasingCurve::OutCubic : QEasingCurve::InCubic);
+  // The time is proportional to the way that is left: a part that was on its way back does not start from zero.
+  // Proportional to the way that is left, but never so short that the slide turns into a jump of 3-4 frames.
+  const int ms = std::max(mango::anim::scaled(120),
+                          qRound(mango::anim::scaled(on ? 260 : 200) * std::abs(target - zenT_[part])));
+  a->setDuration(ms);
+  if (zenTraceOn()) {
+    qInfo().noquote() << QStringLiteral("[zen] go %1 %2: from %3 to %4, %5 ms")
+                             .arg(part == 0 ? QStringLiteral("sidebar") : QStringLiteral("top"),
+                                  on ? QStringLiteral("in") : QStringLiteral("out"))
+                             .arg(zenT_[part], 0, 'f', 2)
+                             .arg(target, 0, 'f', 0)
+                             .arg(ms);
+  }
+  a->blockSignals(false);
+  a->start();
+}
+
+// Puts the sidebar, the tab bars and the address bars into the state of zenT_.
+void MainWindow::zenApply() {
+  if (!zen_) {
+    return;
+  }
+  for (TabbedPane *a : {areaL_, areaR_}) {
+    a->setBarHidden(true);
+    a->setBarReveal(zenT_[1]);
+  }
+  for (FileSystemPane *p : allPanes()) {
+    p->setAddressFloating(true); // the path bar floats over the list: nothing is laid out again while it moves
+    p->setAddressReveal(zenT_[1]);
+  }
+  zenSideFrame();
+}
+
+QRect MainWindow::zenSideRect(double t) const {
+  const QRect home = sidebarHome_ != nullptr ? sidebarHome_->geometry() : QRect(8, 8, zenSideW_, height() - 16);
+  int top = home.top();
+  if (active_ != nullptr) {
+    top = std::max(top, active_->mapTo(centralWidget(), QPoint(0, active_->topInset())).y());
+  }
+  const int w = sidebar_->minimumWidth() > 0 ? sidebar_->minimumWidth() : zenSideW_;
+  const int x = home.left() - qRound((1.0 - t) * (w + 12)); // it slides in from beyond the left edge of the window
+  return QRect(x, top, w, std::max(60, home.bottom() - top + 1));
+}
+
+// The sidebar that is fully out.
+void MainWindow::placeZenSidebar() {
+  if (!zen_ || !sidebar_->isVisible()) {
+    return;
+  }
+  sidebar_->setGeometry(zenSideRect(1.0));
+  sidebar_->raise();
+}
+
+// One frame of the sidebar: hidden, fully out (the real widget) or on its way (a picture of it).
+void MainWindow::zenSideFrame() {
+  const double t = zenT_[0];
+  if (t <= 0.0 || !userSidebar_) {
+    sidebar_->hide();
+    if (zenSlide_ != nullptr) {
+      zenSlide_->hide();
+    }
+    return;
+  }
+  if (t >= 1.0) {
+    if (zenSlide_ != nullptr) {
+      zenSlide_->hide();
+    }
+    sidebar_->setVisible(true);
+    placeZenSidebar();
+    return;
+  }
+  if (zenSlide_ == nullptr) {
+    zenSlide_ = new QLabel(centralWidget());
+    zenSlide_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    zenSlide_->setStyleSheet(QStringLiteral("background:transparent;"));
+  }
+  if (!zenSlide_->isVisible()) { // the movement begins: take the picture of the sidebar as it looks when it is out
+    const QRect full = zenSideRect(1.0);
+    sidebar_->setGeometry(full);
+    zenSlide_->setPixmap(sidebar_->grab());
+    zenSlide_->resize(full.size());
+  }
+  sidebar_->hide();
+  zenSlide_->move(zenSideRect(t).topLeft());
+  zenSlide_->show();
+  zenSlide_->raise();
+}
+
+// A tab was opened or switched: the top part shows for a moment, so that the change can be seen.
+void MainWindow::zenFlash() {
+  if (!zen_) {
+    return;
+  }
+  zenHold_ = 33; // about two seconds
+  zenShown_[1] = true;
+  zenTicks_[1] = std::max(zenTicks_[1], 1);
+  applyZen();
+}
+
+// Called every 60 ms in the zen mode: which edge of the window is the mouse at. A part appears after a short
+// stay at its edge and goes away a little after the mouse has left it.
+void MainWindow::zenPoll() {
+  if (!zen_ || !isVisible() || QApplication::activePopupWidget() != nullptr) {
+    return; // a menu is open: everything stays as it is
+  }
+  // A path is being typed (Ctrl+L): the address bar is wanted at once and must not go away under the cursor.
+  bool editing = false;
+  for (FileSystemPane *p : allPanes()) {
+    if (p->addressEditing()) {
+      editing = true;
+    }
+  }
+  if (editing && zenT_[1] < 1.0) {
+    if (zenAnim_[1] != nullptr) {
+      zenAnim_[1]->stop();
+    }
+    zenT_[1] = 1.0;
+    zenShown_[1] = true;
+    zenTicks_[1] = std::max(zenTicks_[1], 1);
+    zenApply();
+  }
+  // A tab that has just been opened comes with its address bar: hide it too.
+  for (FileSystemPane *p : allPanes()) {
+    p->setAddressFloating(true);
+    p->setAddressReveal(zenT_[1]);
+  }
+  const QPoint pos = mapFromGlobal(QCursor::pos());
+  const bool inside = isActiveWindow() && rect().contains(pos);
+  const bool pressed = QGuiApplication::mouseButtons() != Qt::NoButton; // may be a drag of files to the sidebar
+  constexpr int kEdge = 5;
+
+  bool want[2] = {false, false}; // the sidebar (left edge), the tabs and the address bars (top edge)
+  if (inside) {
+    const QRect side(sidebar_->mapTo(this, QPoint(0, 0)), sidebar_->size());
+    want[0] = userSidebar_ && (pos.x() <= kEdge || (zenShown_[0] && side.adjusted(0, 0, 28, 0).contains(pos)));
+    want[1] = pos.y() <= kEdge || (zenShown_[1] && pos.y() <= 110);
+  }
+  // The keyboard is in the sidebar ("Focus the sidebar"): it stays.
+  const QWidget *fw = QApplication::focusWidget();
+  if (fw != nullptr && (fw == sidebar_ || sidebar_->isAncestorOf(fw))) {
+    want[0] = true;
+  }
+  if (editing || zenHold_ > 0) {
+    want[1] = true;
+  }
+  if (zenHold_ > 0) {
+    --zenHold_;
+  }
+
+  bool changed = false;
+  for (int i = 0; i < 2; ++i) {
+    if (want[i]) {
+      zenTicks_[i] = std::min(std::max(zenTicks_[i], 0) + 1, 1000);
+      if (!zenShown_[i] && zenTicks_[i] >= (pressed ? 6 : 3)) {
+        zenShown_[i] = true;
+        changed = true;
+      }
+    } else {
+      zenTicks_[i] = std::max(std::min(zenTicks_[i], 0) - 1, -1000);
+      if (zenShown_[i] && zenTicks_[i] <= -8 && !pressed) {
+        zenShown_[i] = false;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    applyZen();
+  }
 }

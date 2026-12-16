@@ -23,6 +23,7 @@ class QPushButton;
 class QLabel;
 class QSplitter;
 class QTimer;
+class QVariantAnimation;
 
 using DriveList = QList<QPair<QString, QString>>; // (label, mount point)
 
@@ -53,6 +54,16 @@ private:
   };
   static Layout layoutFor(int width, bool userPreview, bool userSidebar);
   void applyLayout();
+  void applyLayoutBase(); // the usual layout; applyLayout() adds the zen mode on top of it
+  void applyZen();
+  void setZen(bool on);
+  void zenPoll();
+  void zenFlash();
+  void placeZenSidebar();
+  QRect zenSideRect(double t) const; // where the floating sidebar is when it is t (0..1) out
+  void zenSideFrame();
+  void zenGo(int part, bool on);
+  void zenApply();
   void toggleDual();
   void rebuildSidebar();
   void registerBookmarks();
@@ -138,4 +149,16 @@ private:
   bool userSidebar_ = true;
   bool grid_ = false;
   bool vim_ = false;
+
+  // Zen mode: only the file list; the sidebar, tabs, status bar and preview appear at the edges of the window.
+  bool zen_ = false;
+  QTimer *zenTimer_ = nullptr;
+  QWidget *sidebarHome_ = nullptr; // the widget whose layout holds the sidebar while it does not float
+  int zenSideW_ = 220;
+  QLabel *zenSlide_ = nullptr; // a picture of the sidebar: it is what slides, the sidebar itself is too heavy to move
+  QVariantAnimation *zenAnim_[2] = {nullptr, nullptr}; // the slide of the sidebar and of the top part
+  double zenT_[2] = {0.0, 0.0};                        // how far each of them is out: 0 = hidden, 1 = shown
+  int zenHold_ = 0; // ticks the top part stays after a tab was opened or switched
+  bool zenShown_[4] = {false, false, false, false}; // sidebar, tabs, status bar, preview
+  int zenTicks_[4] = {0, 0, 0, 0};                  // > 0: the cursor is in the zone, < 0: out of it
 };
