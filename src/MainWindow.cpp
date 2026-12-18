@@ -187,12 +187,12 @@ void styleMenu(QMenu &menu) {
   using namespace mango::theme;
   menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
   menu.setAttribute(Qt::WA_TranslucentBackground);
-  menu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+  menu.setStyleSheet((QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
                                     "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
                                     "QMenu::item:selected{background:%2;}"
                                     "QMenu::item:disabled{color:%4;}"
                                     "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
-                         .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+                         .arg(surface.name(), elevated.name(), text.name(), textDim.name())) + mango::theme::themeQss); // the [qss] of the theme goes last
 }
 
   // Mouse side buttons: the lists accept the click themselves and it never reaches the window,

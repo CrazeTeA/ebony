@@ -1790,12 +1790,12 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     QMenu pickerMenu(this);
     pickerMenu.setWindowFlags(pickerMenu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     pickerMenu.setAttribute(Qt::WA_TranslucentBackground);
-    pickerMenu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+    pickerMenu.setStyleSheet((QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
                                             "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
                                             "QMenu::item:selected{background:%2;}"
                                             "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
                                  .arg(mango::theme::surface.name(), mango::theme::elevated.name(),
-                                      mango::theme::text.name()));
+                                      mango::theme::text.name())) + mango::theme::themeQss); // the [qss] of the theme goes last
     pickerMenu.addAction(tr("New folder"), this, [this] { newFolder(); });
     pickerMenu.exec(globalPos);
     return;
@@ -1811,12 +1811,12 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
   const auto styleMenu = [](QMenu &m) {
     m.setWindowFlags(m.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
     m.setAttribute(Qt::WA_TranslucentBackground);
-    m.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+    m.setStyleSheet((QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
                                    "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
                                    "QMenu::item:selected{background:%2;}"
                                    "QMenu::item:disabled{color:%4;}"
                                    "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
-                        .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+                        .arg(surface.name(), elevated.name(), text.name(), textDim.name())) + mango::theme::themeQss); // the [qss] of the theme goes last
   };
   QMenu menu(this);
   styleMenu(menu);
@@ -2367,12 +2367,12 @@ void FileSystemPane::showArchiveMenu(const QPoint &global) {
   QMenu menu(this);
   menu.setWindowFlags(menu.windowFlags() | Qt::FramelessWindowHint | Qt::NoDropShadowWindowHint);
   menu.setAttribute(Qt::WA_TranslucentBackground);
-  menu.setStyleSheet(QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
+  menu.setStyleSheet((QStringLiteral("QMenu{background:%1;border:1px solid %2;border-radius:10px;padding:5px;}"
                                     "QMenu::item{padding:6px 22px 6px 12px;border-radius:6px;color:%3;}"
                                     "QMenu::item:selected{background:%2;}"
                                     "QMenu::item:disabled{color:%4;}"
                                     "QMenu::separator{height:1px;background:%2;margin:5px 8px;}")
-                         .arg(surface.name(), elevated.name(), text.name(), textDim.name()));
+                         .arg(surface.name(), elevated.name(), text.name(), textDim.name())) + mango::theme::themeQss); // the [qss] of the theme goes last
   const QString archive = archive_->archive();
   const QStringList sel = archive_->selectedInner();
   const QString here = QFileInfo(archive).absolutePath();
