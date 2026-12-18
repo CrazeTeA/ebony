@@ -41,12 +41,16 @@ Turn the blur off for one window with the no_blur rule.
         match app-id="ebony"
         geometry-corner-radius 8
         clip-to-geometry true
+        draw-border-with-background false
         background-effect {
             blur true
         }
     }
 
 Global blur settings go to the blur {} section of the config.
+
+Without draw-border-with-background false the focus ring of niri is drawn as a solid rectangle under the window
+and shows through it: the focused window looks plain blue.
 
 ## KDE Plasma 6
 
