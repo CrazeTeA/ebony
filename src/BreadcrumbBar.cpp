@@ -323,3 +323,6 @@ void BreadcrumbBar::mousePressEvent(QMouseEvent *e) {
     beginEdit(false); // клик по пустому месту или правая кнопка: путь не выделяется
   }
 }
+
+// isHidden(), not isVisible(): the answer must not change when the whole bar is hidden for a moment.
+bool BreadcrumbBar::editing() const { return !edit_->isHidden(); }

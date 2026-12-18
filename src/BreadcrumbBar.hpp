@@ -13,6 +13,7 @@ public:
   explicit BreadcrumbBar(QWidget *parent = nullptr);
   void setPath(const QString &absPath);
   void startEdit(); // ввод пути вручную (Ctrl+L, клик по пустому месту)
+  bool editing() const; // the path is being typed
   QSize sizeHint() const override;
 signals:
   void pathActivated(const QString &absPath);
