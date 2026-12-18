@@ -2,6 +2,7 @@
 #include "FileManagerService.hpp"
 #include "FileSystemPane.hpp"
 #include "ImageConvert.hpp"
+#include "BackgroundBlur.hpp"
 #include "MainWindow.hpp"
 #include "Theme.hpp"
 #include <QApplication>
@@ -147,9 +148,10 @@ int main(int argc, char *argv[]) {
   mark("theme");
 
   MainWindow w;
-  if (mango::theme::propBool(QStringLiteral("window.translucent"), false)) {
-    w.setAttribute(Qt::WA_TranslucentBackground); // a glass theme: before the window is shown
-  }
+  // Always translucent: switching to a glass theme then does not have to make the window again.
+  w.setAttribute(Qt::WA_TranslucentBackground);
+  mango::blur::sync(&w, mango::theme::propBool(QStringLiteral("window.translucent"), false) &&
+                            mango::theme::propBool(QStringLiteral("window.blur"), true));
   mark("MainWindow built");
   if (!portalOnly) { // started by the portal: the window stays hidden until someone opens Ebony
     w.show();

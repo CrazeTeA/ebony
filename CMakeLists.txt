@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ebony VERSION 0.7.0 LANGUAGES CXX)
+project(ebony VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -14,7 +14,7 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network DBus LinguistTools
-        OPTIONAL_COMPONENTS Pdf)
+        OPTIONAL_COMPONENTS Pdf WaylandClient GuiPrivate)
 
 add_executable(ebony
         src/main.cpp src/Theme.cpp src/Icons.cpp src/Sidebar.cpp src/PreviewPanel.cpp
@@ -23,7 +23,7 @@ add_executable(ebony
         src/BreadcrumbBar.cpp src/CommandPalette.cpp src/FileSystemPane.cpp src/MainWindow.cpp
         src/SearchEngine.cpp src/SearchResults.cpp
         src/FsUtil.cpp src/InfoPanel.cpp src/OpenWith.cpp
-        src/CloseButton.cpp
+        src/CloseButton.cpp src/BackgroundBlur.cpp
         src/Archive.cpp src/CompressPanel.cpp
         src/ImageConvert.cpp src/ImagePanel.cpp
         src/SettingsPanel.hpp
@@ -47,6 +47,24 @@ target_compile_definitions(ebony PRIVATE
         EBONY_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ebony PRIVATE
         Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::DBus)
+
+# Blur behind a translucent window, asked from the compositor (ext-background-effect-v1).
+# Optional: needs Qt6 WaylandClient (qt6-wayland) and the protocol file from wayland-protocols.
+find_package(PkgConfig QUIET)
+if(TARGET Qt6::WaylandClient AND TARGET Qt6::GuiPrivate AND PkgConfig_FOUND)
+  pkg_get_variable(EBONY_WP_DIR wayland-protocols pkgdatadir)
+  set(EBONY_BLUR_XML "${EBONY_WP_DIR}/staging/ext-background-effect/ext-background-effect-v1.xml")
+  if(EBONY_WP_DIR AND EXISTS "${EBONY_BLUR_XML}")
+    qt6_generate_wayland_protocol_client_sources(ebony PRIVATE_CODE FILES "${EBONY_BLUR_XML}")
+    target_link_libraries(ebony PRIVATE Qt6::WaylandClient Qt6::GuiPrivate)
+    target_compile_definitions(ebony PRIVATE EBONY_HAS_BLUR_PROTOCOL)
+    message(STATUS "Background blur: ext-background-effect-v1 enabled")
+  else()
+    message(STATUS "Background blur: protocol file not found, disabled")
+  endif()
+else()
+  message(STATUS "Background blur: Qt6 WaylandClient or pkg-config not found, disabled")
+endif()
 
 if(TARGET Qt6::Pdf)
   target_link_libraries(ebony PRIVATE Qt6::Pdf)

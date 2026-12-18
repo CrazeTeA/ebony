@@ -290,7 +290,9 @@ private:
     QPainterPath hole;
     hole.addEllipse(QPointF(origin_), progress_, progress_);
     p.setClipPath(area.subtracted(hole));
+    p.setCompositionMode(QPainter::CompositionMode_Source); // replaces what is under it, with its transparency
     p.drawPixmap(rect(), snap_);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
     p.setClipping(false);
   }
 
@@ -333,7 +335,9 @@ private:
   void paintWipe(QPainter &p) {
     const double x = progress_;
     p.setClipRect(QRectF(x, 0, width() - x, height()));
+    p.setCompositionMode(QPainter::CompositionMode_Source); // replaces what is under it, with its transparency
     p.drawPixmap(rect(), snap_);
+    p.setCompositionMode(QPainter::CompositionMode_SourceOver);
     p.setClipping(false);
     if (x > 1.0 && x < width()) {
       p.setPen(QPen(mango::theme::accent, 2.0));

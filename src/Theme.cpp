@@ -1,4 +1,5 @@
 #include "Theme.hpp"
+#include "BackgroundBlur.hpp"
 #include "Settings.hpp"
 #include <QAbstractItemView>
 #include <QApplication>
@@ -558,17 +559,12 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
 
   // Параметры виджетов: словарь целиком + готовые значения самых частых вариантов.
   widgetProps = t.props;
-  // A glass theme needs windows with an alpha channel. The attribute is changed only when it differs; the window
-  // is shown again, because its surface is made again with or without the alpha channel.
+  // Windows are always translucent (see main.cpp); only the blur follows the theme.
   const bool glass = propBool(QStringLiteral("window.translucent"), false);
+  // The blur behind a glass window is asked from the compositor (it does nothing where that is not possible).
   for (QWidget *w : QApplication::topLevelWidgets()) {
-    if (qobject_cast<QMainWindow *>(w) != nullptr && w->testAttribute(Qt::WA_TranslucentBackground) != glass) {
-      const bool shown = w->isVisible();
-      w->setAttribute(Qt::WA_TranslucentBackground, glass);
-      if (shown) {
-        w->hide();
-        w->show();
-      }
+    if (qobject_cast<QMainWindow *>(w) != nullptr) {
+      mango::blur::sync(w, glass && propBool(QStringLiteral("window.blur"), true));
     }
   }
   progressStyle = prop(QStringLiteral("progress.shape")).toLower() == QLatin1String("dots") ? ProgressStyle::Dots

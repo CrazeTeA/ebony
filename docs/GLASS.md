@@ -5,8 +5,8 @@ The blur behind it is made by the compositor, so it is set up per compositor.
 Find the app id of the window first: hyprctl clients (class), niri msg windows (App ID).
 Below the app id is written as ebony; use what your compositor shows.
 
-Without blur at all (GNOME without extensions, COSMIC without Frosted Glass) use AeroGlassNoBlur.ebtheme:
-its panels are almost opaque, so the text stays readable.
+Without blur behind the window (GNOME without extensions, COSMIC without Frosted Glass) the panels are simply
+see-through, and the text can be hard to read on a busy wallpaper.
 
 ## Mango
 
