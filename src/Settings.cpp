@@ -46,6 +46,14 @@ Option text(const QString &key, const QString &page, const QString &section, con
   return o;
 }
 
+// A text option that is chosen from the list of the installed fonts; the placeholder is the first item of the list.
+Option fontPicker(const QString &key, const QString &page, const QString &section, const QString &title,
+                  const QString &hint, const QString &def, const QString &placeholder) {
+  Option o = text(key, page, section, title, hint, def, placeholder);
+  o.fontPicker = true;
+  return o;
+}
+
 QString P(const char *id) { return QString::fromLatin1(id); }
 } // namespace
 
@@ -91,12 +99,15 @@ const QList<Option> &all() {
            QObject::tr("It hides itself in narrow windows."), true),
       flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Layout"), QObject::tr("Sidebar"), QString(), true),
       choice(QStringLiteral("appearance/iconStyle"), P("appearance"), QObject::tr("Text and icons"), QObject::tr("Icons"),
-             QObject::tr("The colors of the file icons. Theme: as the theme says."), QStringLiteral("theme"),
+             QObject::tr("Icons of the file lists: built-in ones or an icon theme of the system."), QStringLiteral("theme"),
              {QStringLiteral("theme"), QStringLiteral("color"), QStringLiteral("mono")},
              {QObject::tr("Theme"), QObject::tr("Color"), QObject::tr("Mono")}),
-      text(QStringLiteral("appearance/fontFamily"), P("appearance"), QObject::tr("Text and icons"), QObject::tr("Font"),
-           QObject::tr("The name of an installed font, for example JetBrains Mono. Empty: the font of the theme."),
-           QString(), QObject::tr("font of the theme")),
+      // The icon theme of the system ("" = the built-in icons). It is chosen together with the icon style in one list,
+      // so it has no page of its own; it is here for the default and for Reset.
+      text(QStringLiteral("appearance/iconTheme"), P("hidden"), QString(), QString(), QString(), QString(), QString()),
+      fontPicker(QStringLiteral("appearance/fontFamily"), P("appearance"), QObject::tr("Text and icons"),
+                 QObject::tr("Font"), QObject::tr("Any font installed in the system."), QString(),
+                 QObject::tr("Font of the theme")),
       choice(QStringLiteral("appearance/fontSize"), P("appearance"), QObject::tr("Text and icons"),
              QObject::tr("Font size"), QObject::tr("In pixels. Theme: as the theme says."), QStringLiteral("theme"),
              {QStringLiteral("theme"), QStringLiteral("11"), QStringLiteral("12"), QStringLiteral("13"),

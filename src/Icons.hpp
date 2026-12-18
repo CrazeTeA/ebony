@@ -1,4 +1,7 @@
 #pragma once
+#include <QList>
+#include <QPair>
+#include <QPixmap>
 #include <QRect>
 #include <QString>
 
@@ -15,4 +18,11 @@ Kind kindForSuffix(const QString &lowerSuffix);
 
 // Векторная отрисовка в квадрат r (обычно 16x16).
 void paint(QPainter *p, Kind kind, const QRect &r);
+
+// Icon themes installed in the system: (id, name), sorted by name.
+QList<QPair<QString, QString>> systemThemes();
+
+// A strip of five sample icons for the choice lists. token: "style:theme", "style:color", "style:mono" (built-in
+// icons) or "theme:<id>" (an icon theme of the system).
+QPixmap sampleStrip(const QString &token, int size, qreal dpr);
 } // namespace mango::icons

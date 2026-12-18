@@ -421,7 +421,8 @@ void ThemeManager::init() {
   // (a font name is typed letter by letter).
   connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
     if (!initialized_ || (key != QLatin1String("appearance/fontFamily") && key != QLatin1String("appearance/fontSize") &&
-                          key != QLatin1String("appearance/iconStyle"))) {
+                          key != QLatin1String("appearance/iconStyle") &&
+                          key != QLatin1String("appearance/iconTheme"))) {
       return;
     }
     static int generation = 0;

@@ -1,5 +1,6 @@
 #include "SettingsPanel.hpp"
 #include "CloseButton.hpp"
+#include "Icons.hpp"
 #include "Keymap.hpp"
 #include "Plugins.hpp"
 #include "Settings.hpp"
@@ -9,12 +10,17 @@
 #include <QAbstractSpinBox>
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QCoreApplication>
+#include <QFontDatabase>
+#include <QWheelEvent>
 #include <QDesktopServices>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QListWidget>
+#include <QScreen>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
@@ -23,6 +29,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -300,6 +307,246 @@ protected:
 private:
   bool capturing_ = false;
 };
+
+// A row of the choice lists: the chosen row is lit with the accent, the row under the mouse a little. Fonts are
+// written in their own font; the icon lists get a strip of sample icons on the right.
+class PickDelegate : public QStyledItemDelegate {
+public:
+  static constexpr int kStripW = 100;
+  bool fontRows = false;
+  std::function<void(QPainter *, const QRect &, const QString &)> decorate;
+
+  explicit PickDelegate(QObject *parent) : QStyledItemDelegate(parent) {}
+
+  QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override { return QSize(100, 28); }
+
+  void paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const override {
+    namespace th = mango::theme;
+    p->save();
+    p->setRenderHint(QPainter::Antialiasing);
+    const QRect r = opt.rect.adjusted(2, 1, -2, -1);
+    const bool sel = opt.state.testFlag(QStyle::State_Selected);
+    const bool hov = opt.state.testFlag(QStyle::State_MouseOver);
+    if (sel || hov) {
+      QColor c = sel ? th::accent : th::textDim;
+      c.setAlpha(sel ? 70 : 32);
+      p->setPen(Qt::NoPen);
+      p->setBrush(c);
+      p->drawRoundedRect(r, th::metrics::radiusSmall, th::metrics::radiusSmall);
+    }
+    if (sel) {
+      p->setPen(Qt::NoPen);
+      p->setBrush(th::accent);
+      p->drawRoundedRect(QRectF(r.left(), r.top() + 5, 3, r.height() - 10), 1.5, 1.5);
+    }
+    const QString value = idx.data(Qt::UserRole).toString();
+    QFont f = opt.font;
+    if (fontRows && !value.isEmpty()) {
+      f = QFont(value);
+      if (opt.font.pixelSize() > 0) {
+        f.setPixelSize(opt.font.pixelSize());
+      } else {
+        f.setPointSizeF(opt.font.pointSizeF());
+      }
+    }
+    int right = r.right() - 8;
+    if (decorate) {
+      const QRect dr(r.right() - 8 - kStripW, r.top(), kStripW, r.height());
+      decorate(p, dr, value);
+      right = dr.left() - 8;
+    }
+    p->setFont(f);
+    p->setPen(th::text);
+    const QRect tr(r.left() + 12, r.top(), std::max(20, right - r.left() - 12), r.height());
+    p->drawText(tr, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(f).elidedText(idx.data().toString(), Qt::ElideRight, tr.width()));
+    p->restore();
+  }
+};
+
+// A list to choose from: a field to search and a short list with a scroll bar. It is a popup of its own, so its keys
+// (type to search, Up / Down, PageUp / PageDown, Enter, Esc) do not move the focus in the card.
+class PickPopup : public QFrame {
+public:
+  struct Item {
+    QString label;
+    QString value;
+  };
+  std::function<void(const QString &)> onPicked;
+
+  PickPopup(QWidget *parent, const QList<Item> &items, const QString &current, const QString &searchHint)
+      : QFrame(parent, Qt::Popup) {
+    setObjectName(QStringLiteral("Overlay"));
+    setAttribute(Qt::WA_DeleteOnClose);
+    auto *v = new QVBoxLayout(this);
+    v->setContentsMargins(8, 8, 8, 8);
+    v->setSpacing(6);
+    search_ = new QLineEdit;
+    search_->setPlaceholderText(searchHint);
+    list_ = new QListWidget;
+    list_->setFocusPolicy(Qt::NoFocus);
+    list_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    list_->setUniformItemSizes(true);
+    list_->setMouseTracking(true);
+    list_->setFixedHeight(8 * 28 + 4);
+    delegate_ = new PickDelegate(this);
+    list_->setItemDelegate(delegate_);
+    v->addWidget(search_);
+    v->addWidget(list_);
+
+    for (const Item &item : items) {
+      auto *it = new QListWidgetItem(item.label, list_);
+      it->setData(Qt::UserRole, item.value);
+    }
+    for (int i = 0; i < list_->count(); ++i) {
+      if (list_->item(i)->data(Qt::UserRole).toString() == current) {
+        list_->setCurrentRow(i);
+        break;
+      }
+    }
+    if (list_->currentRow() < 0 && list_->count() > 0) {
+      list_->setCurrentRow(0);
+    }
+    if (list_->currentItem() != nullptr) {
+      list_->scrollToItem(list_->currentItem(), QAbstractItemView::PositionAtCenter);
+    }
+    connect(search_, &QLineEdit::textChanged, this, [this](const QString &t) { applyFilter(t); });
+    connect(list_, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) { pick(it); });
+    search_->installEventFilter(this);
+  }
+
+  void setFontRows(bool on) { delegate_->fontRows = on; }
+  void setDecorate(std::function<void(QPainter *, const QRect &, const QString &)> f) { delegate_->decorate = std::move(f); }
+  void focusSearch() { search_->setFocus(Qt::PopupFocusReason); }
+
+protected:
+  bool eventFilter(QObject *o, QEvent *e) override {
+    if (o == search_ && e->type() == QEvent::KeyPress) {
+      switch (static_cast<QKeyEvent *>(e)->key()) {
+      case Qt::Key_Down:
+        step(1);
+        return true;
+      case Qt::Key_Up:
+        step(-1);
+        return true;
+      case Qt::Key_PageDown:
+        step(8);
+        return true;
+      case Qt::Key_PageUp:
+        step(-8);
+        return true;
+      case Qt::Key_Return:
+      case Qt::Key_Enter:
+        pick(list_->currentItem());
+        return true;
+      case Qt::Key_Escape:
+        close();
+        return true;
+      default:
+        break;
+      }
+    }
+    return QFrame::eventFilter(o, e);
+  }
+
+private:
+  void applyFilter(const QString &t) {
+    const QString needle = t.trimmed();
+    QListWidgetItem *first = nullptr;
+    for (int i = 0; i < list_->count(); ++i) {
+      QListWidgetItem *it = list_->item(i);
+      const bool show = needle.isEmpty() || it->text().contains(needle, Qt::CaseInsensitive);
+      it->setHidden(!show);
+      if (show && first == nullptr) {
+        first = it;
+      }
+    }
+    if (first != nullptr) {
+      list_->setCurrentItem(first);
+      list_->scrollToItem(first, QAbstractItemView::EnsureVisible);
+    }
+  }
+
+  // Moves over the items that are not hidden by the search; the list follows the chosen one.
+  void step(int d) {
+    const int dir = d > 0 ? 1 : -1;
+    int left = std::abs(d);
+    int target = list_->currentRow();
+    for (int i = target + dir; i >= 0 && i < list_->count() && left > 0; i += dir) {
+      if (!list_->item(i)->isHidden()) {
+        target = i;
+        --left;
+      }
+    }
+    list_->setCurrentRow(target);
+    if (list_->currentItem() != nullptr) {
+      list_->scrollToItem(list_->currentItem(), QAbstractItemView::EnsureVisible);
+    }
+  }
+
+  void pick(QListWidgetItem *it) {
+    if (it == nullptr) {
+      return;
+    }
+    if (onPicked) {
+      onPicked(it->data(Qt::UserRole).toString());
+    }
+    close();
+  }
+
+  QLineEdit *search_ = nullptr;
+  QListWidget *list_ = nullptr;
+  PickDelegate *delegate_ = nullptr;
+};
+
+// The button that opens a list: the text of the choice on the left, optionally a strip of sample icons on the right.
+class PickButton : public QPushButton {
+public:
+  std::function<QString()> token; // icons: what to draw on the right
+
+  PickButton() {
+    setFocusPolicy(Qt::TabFocus);
+    setStyleSheet(chipStyle() + QStringLiteral("QPushButton{text-align:left;padding:6px 12px;}"));
+  }
+
+protected:
+  void paintEvent(QPaintEvent *e) override {
+    QPushButton::paintEvent(e);
+    if (!token) {
+      return;
+    }
+    const qreal dpr = devicePixelRatioF();
+    const QPixmap strip = mango::icons::sampleStrip(token(), 16, dpr);
+    QPainter p(this);
+    p.drawPixmap(QPoint(width() - 14 - qRound(strip.width() / dpr), (height() - qRound(strip.height() / dpr)) / 2), strip);
+  }
+};
+
+// Opens the list under the button (above it when there is no room below).
+void showPopup(PickPopup *pop, QWidget *anchor) {
+  pop->setFixedWidth(std::max(320, anchor->width()));
+  pop->adjustSize();
+  QPoint at = anchor->mapToGlobal(QPoint(0, anchor->height() + 2));
+  const QRect avail = anchor->screen()->availableGeometry();
+  if (at.y() + pop->height() > avail.bottom()) {
+    at.setY(anchor->mapToGlobal(QPoint(0, -pop->height() - 2)).y());
+  }
+  at.setX(std::clamp(at.x(), avail.left(), std::max(avail.left(), avail.right() - pop->width())));
+  pop->move(at);
+  pop->show();
+  pop->raise();
+  pop->focusSearch();
+}
+
+// The title of an icon theme of the system by its id (the list of themes is read once).
+QString iconThemeTitle(const QString &id) {
+  static const QList<QPair<QString, QString>> themes = mango::icons::systemThemes();
+  for (const auto &t : themes) {
+    if (t.first == id) {
+      return t.second;
+    }
+  }
+  return id;
+}
 } // namespace
 
 SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
@@ -462,6 +709,56 @@ void SettingsPanel::addRow(QVBoxLayout *lay, const settings::Option &o) {
   }
   case settings::Type::Choice: {
     lay->addLayout(names);
+    if (key == QLatin1String("appearance/iconStyle")) {
+      // The built-in styles and the icon themes of the system in one list; every row shows how its icons look.
+      auto *pick = new PickButton;
+      pick->token = [] {
+        const QString id = Settings::instance().text(QStringLiteral("appearance/iconTheme"));
+        if (id.isEmpty()) {
+          return QString(QStringLiteral("style:") + Settings::instance().text(QStringLiteral("appearance/iconStyle")));
+        }
+        return QString(QStringLiteral("theme:") + id);
+      };
+      const QStringList styleValues = o.values;
+      const QStringList styleLabels = o.labels;
+      connect(pick, &QPushButton::clicked, this, [this, pick, styleValues, styleLabels] {
+        QList<PickPopup::Item> items;
+        for (int i = 0; i < styleValues.size(); ++i) {
+          items.append({QObject::tr("%1 (built-in)").arg(styleLabels.value(i)), QStringLiteral("style:") + styleValues[i]});
+        }
+        for (const auto &t : mango::icons::systemThemes()) {
+          items.append({t.second, QStringLiteral("theme:") + t.first});
+        }
+        auto *pop = new PickPopup(host_, items, pick->token(), QObject::tr("Search…"));
+        pop->setDecorate([](QPainter *p, const QRect &r, const QString &token) {
+          const qreal dpr = p->device()->devicePixelRatioF();
+          const QPixmap strip = mango::icons::sampleStrip(token, 16, dpr);
+          p->drawPixmap(QPoint(r.left(), r.top() + (r.height() - qRound(strip.height() / dpr)) / 2), strip);
+        });
+        pop->onPicked = [](const QString &token) {
+          auto &s = Settings::instance();
+          if (token.startsWith(QLatin1String("theme:"))) {
+            s.set(QStringLiteral("appearance/iconTheme"), token.mid(6));
+          } else {
+            s.set(QStringLiteral("appearance/iconTheme"), QString());
+            s.set(QStringLiteral("appearance/iconStyle"), token.mid(6));
+          }
+        };
+        showPopup(pop, pick);
+      });
+      lay->addWidget(pick);
+      const auto refresh = [pick, styleValues, styleLabels] {
+        const QString t = pick->token();
+        const QString shown = t.startsWith(QLatin1String("theme:"))
+                                  ? iconThemeTitle(t.mid(6))
+                                  : QObject::tr("%1 (built-in)").arg(styleLabels.value(styleValues.indexOf(t.mid(6))));
+        pick->setText(shown + QStringLiteral("  ▾"));
+        pick->update();
+      };
+      sync_.insert(key, refresh);
+      sync_.insert(QStringLiteral("appearance/iconTheme"), refresh);
+      break;
+    }
     auto *grid = new QGridLayout;
     grid->setSpacing(6);
     auto *group = new QButtonGroup(this);
@@ -504,6 +801,35 @@ void SettingsPanel::addRow(QVBoxLayout *lay, const settings::Option &o) {
   }
   case settings::Type::Text: {
     lay->addLayout(names);
+    if (o.fontPicker) {
+      const QString none = o.placeholder; // the first item: the font of the theme
+      auto *pick = new PickButton;
+      auto *sample = new QLabel(QStringLiteral("Aa Bb Cc 0123 — Ебони"));
+      sample->setStyleSheet(QStringLiteral("background:transparent;"));
+      connect(pick, &QPushButton::clicked, this, [this, key, pick, none] {
+        QList<PickPopup::Item> items;
+        items.append({none, QString()});
+        for (const QString &family : QFontDatabase::families()) {
+          items.append({family, family});
+        }
+        auto *pop = new PickPopup(host_, items, Settings::instance().text(key), QObject::tr("Search fonts…"));
+        pop->setFontRows(true);
+        pop->onPicked = [key](const QString &family) { Settings::instance().set(key, family); };
+        showPopup(pop, pick);
+      });
+      lay->addWidget(pick);
+      lay->addWidget(sample);
+      sync_.insert(key, [pick, sample, key, none] {
+        const QString v = Settings::instance().text(key);
+        const bool installed = v.isEmpty() || QFontDatabase::families().contains(v, Qt::CaseInsensitive);
+        const QString shown = v.isEmpty() ? none : (installed ? v : QString(v + QObject::tr(" (not installed)")));
+        pick->setText(shown + QStringLiteral("  ▾"));
+        QFont f = v.isEmpty() ? QFont() : QFont(v);
+        f.setPixelSize(15);
+        sample->setFont(f);
+      });
+      break;
+    }
     auto *le = new QLineEdit;
     le->setPlaceholderText(o.placeholder);
     connect(le, &QLineEdit::textChanged, this, [key](const QString &t) { Settings::instance().set(key, t.trimmed()); });
@@ -572,6 +898,7 @@ void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
   const QList<QPair<QString, QString>> actions{
       {QStringLiteral("palette"), tr("Command palette")},
       {QStringLiteral("settings"), tr("Settings")},
+      {QStringLiteral("zen"), tr("Zen mode")},
       {QStringLiteral("toggleVim"), tr("Vim mode on / off")},
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},

@@ -1,11 +1,19 @@
 #include "Icons.hpp"
+#include "Settings.hpp"
 #include "Theme.hpp"
+#include <QDir>
+#include <QFileInfo>
+#include <QIcon>
+#include <QPixmap>
+#include <QSettings>
+#include <algorithm>
 #include <QHash>
 #include <QPainter>
 #include <QPolygonF>
 #include <QStringList>
 
 namespace mango::icons {
+static void paintBuiltin(QPainter *p, Kind kind, const QRect &r);
 namespace {
 const QColor kBlue{0x7A, 0xA2, 0xF7};
 const QColor kOrange{0xE0, 0xAF, 0x68};
@@ -44,7 +52,7 @@ Kind kindForSuffix(const QString &s) {
   return map.value(s, Kind::File);
 }
 
-void paint(QPainter *p, Kind kind, const QRect &r) {
+static void paintBuiltin(QPainter *p, Kind kind, const QRect &r) {
   using namespace mango::theme;
   // Mono: every kind of file is drawn in one quiet color (folders and Home keep the accent).
   const bool mono = iconStyle == IconStyle::Mono;
@@ -168,5 +176,155 @@ void paint(QPainter *p, Kind kind, const QRect &r) {
     break;
   }
   p->restore();
+}
+
+namespace {
+// The names of the freedesktop icon specification, the first one the theme has wins.
+QIcon themedIcon(Kind k) {
+  const auto L = [](std::initializer_list<const char *> l) {
+    QStringList out;
+    for (const char *s : l) {
+      out << QString::fromLatin1(s);
+    }
+    return out;
+  };
+  QStringList names;
+  switch (k) {
+  case Kind::Folder: names = L({"folder"}); break;
+  case Kind::File: names = L({"text-x-generic", "application-octet-stream"}); break;
+  case Kind::Text: names = L({"text-x-generic", "text-plain"}); break;
+  case Kind::Code: names = L({"text-x-script", "text-x-source", "text-x-generic"}); break;
+  case Kind::Image: names = L({"image-x-generic"}); break;
+  case Kind::Archive: names = L({"package-x-generic", "application-x-archive", "application-zip"}); break;
+  case Kind::Audio: names = L({"audio-x-generic"}); break;
+  case Kind::Video: names = L({"video-x-generic"}); break;
+  case Kind::Config: names = L({"preferences-other", "text-x-generic"}); break;
+  case Kind::Home: names = L({"user-home", "go-home", "folder-home"}); break;
+  case Kind::Documents: names = L({"folder-documents", "folder"}); break;
+  case Kind::Downloads: names = L({"folder-download", "folder-downloads", "folder"}); break;
+  case Kind::Pictures: names = L({"folder-pictures", "folder"}); break;
+  case Kind::Music: names = L({"folder-music", "folder"}); break;
+  case Kind::Videos: names = L({"folder-videos", "folder"}); break;
+  case Kind::Root: names = L({"drive-harddisk", "computer"}); break;
+  case Kind::Trash: names = L({"user-trash", "edit-delete"}); break;
+  }
+  for (const QString &n : names) {
+    if (QIcon::hasThemeIcon(n)) {
+      return QIcon::fromTheme(n);
+    }
+  }
+  return QIcon();
+}
+} // namespace
+
+// The icon theme of the system if one is chosen in Settings (and has the icon), otherwise the built-in icons.
+void paint(QPainter *p, Kind kind, const QRect &r) {
+  const QString id = Settings::instance().text(QStringLiteral("appearance/iconTheme"));
+  if (!id.isEmpty()) {
+    static QString applied;
+    static QHash<int, QIcon> cache;
+    if (applied != id) {
+      QIcon::setThemeName(id);
+      cache.clear();
+      applied = id;
+    }
+    auto it = cache.find(static_cast<int>(kind));
+    if (it == cache.end()) {
+      it = cache.insert(static_cast<int>(kind), themedIcon(kind));
+    }
+    if (!it->isNull()) {
+      it->paint(p, r);
+      return;
+    }
+  }
+  paintBuiltin(p, kind, r);
+}
+
+QList<QPair<QString, QString>> systemThemes() {
+  QList<QPair<QString, QString>> out;
+  QStringList seen;
+  for (const QString &base : QIcon::themeSearchPaths()) {
+    const QDir dir(base);
+    const QStringList names = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+    for (const QString &name : names) {
+      if (seen.contains(name) || name == QLatin1String("hicolor") || name == QLatin1String("default") ||
+          name == QLatin1String("locolor")) {
+        continue;
+      }
+      const QString index = dir.filePath(name + QStringLiteral("/index.theme"));
+      if (!QFileInfo::exists(index)) {
+        continue;
+      }
+      const QSettings ini(index, QSettings::IniFormat);
+      if (ini.value(QStringLiteral("Icon Theme/Hidden")).toBool() ||
+          ini.value(QStringLiteral("Icon Theme/Directories")).toStringList().isEmpty()) {
+        continue; // hidden, or a theme of cursors
+      }
+      seen << name;
+      const QString title = ini.value(QStringLiteral("Icon Theme/Name")).toString();
+      out.append({name, title.isEmpty() ? name : title});
+    }
+  }
+  std::sort(out.begin(), out.end(), [](const QPair<QString, QString> &a, const QPair<QString, QString> &b) {
+    return a.second.compare(b.second, Qt::CaseInsensitive) < 0;
+  });
+  return out;
+}
+
+QPixmap sampleStrip(const QString &token, int size, qreal dpr) {
+  namespace th = mango::theme;
+  static const Kind kinds[] = {Kind::Folder, Kind::Code, Kind::Image, Kind::Audio, Kind::Archive};
+  constexpr int gap = 5;
+  constexpr int count = 5;
+  const bool system = token.startsWith(QLatin1String("theme:"));
+  static QHash<QString, QPixmap> cache; // the strips of the system themes: making one switches the theme for a moment
+  const QString cacheKey = token + QLatin1Char('@') + QString::number(size) + QLatin1Char('@') + QString::number(dpr);
+  if (system) {
+    const auto it = cache.constFind(cacheKey);
+    if (it != cache.constEnd()) {
+      return it.value();
+    }
+  }
+  QPixmap strip(QSize(count * size + (count - 1) * gap, size) * dpr);
+  strip.setDevicePixelRatio(dpr);
+  strip.fill(Qt::transparent);
+  {
+    QPainter p(&strip);
+    p.setRenderHint(QPainter::Antialiasing);
+    if (system) {
+      const QString saved = QIcon::themeName();
+      QIcon::setThemeName(token.mid(6));
+      int x = 0;
+      for (const Kind k : kinds) {
+        const QIcon ic = themedIcon(k);
+        const QRect r(x, 0, size, size);
+        if (ic.isNull()) {
+          paintBuiltin(&p, k, r);
+        } else {
+          ic.paint(&p, r);
+        }
+        x += size + gap;
+      }
+      QIcon::setThemeName(saved);
+    } else {
+      const th::IconStyle saved = th::iconStyle;
+      const QString v = token.mid(6);
+      th::iconStyle = v == QLatin1String("mono")    ? th::IconStyle::Mono
+                      : v == QLatin1String("color") ? th::IconStyle::Color
+                      : th::prop(QStringLiteral("icons.style")).toLower() == QLatin1String("mono")
+                          ? th::IconStyle::Mono
+                          : th::IconStyle::Color;
+      int x = 0;
+      for (const Kind k : kinds) {
+        paintBuiltin(&p, k, QRect(x, 0, size, size));
+        x += size + gap;
+      }
+      th::iconStyle = saved;
+    }
+  }
+  if (system) {
+    cache.insert(cacheKey, strip);
+  }
+  return strip;
 }
 } // namespace mango::icons

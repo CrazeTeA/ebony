@@ -25,6 +25,7 @@ namespace settings {
         int max = 100;
         QString suffix;
         QString placeholder; // Text
+        bool fontPicker = false; // Text: a list of the installed fonts instead of a field
     };
 
     const QList<Option> &all();
