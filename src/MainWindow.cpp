@@ -48,6 +48,8 @@
 #include "Settings.hpp"
 #include "Anim.hpp"
 #include "Language.hpp"
+#include "ImageConvert.hpp"
+#include "ImagePanel.hpp"
 #include "StartupTrace.hpp"
 #include <QDebug>
 #include <QElapsedTimer>
@@ -1859,4 +1861,21 @@ void MainWindow::zenPoll() {
   if (changed) {
     applyZen();
   }
+}
+
+void MainWindow::convertImages(const QStringList &paths) {
+  const QStringList images = mango::imageconv::images(paths);
+  if (images.isEmpty() || mango::imageconv::formats().isEmpty()) {
+    banner_->showInfo(tr("No images to convert"), 2500);
+    return;
+  }
+  auto *panel = new ImagePanel(images, centralWidget());
+  connect(panel, &ImagePanel::requested, this, [this, images](const QString &id, int quality) {
+    mango::imageconv::enqueue(queue_, images, id, quality);
+  });
+  connect(panel, &ImagePanel::closed, this, [this] {
+    if (active_ != nullptr) {
+      active_->focusView();
+    }
+  });
 }

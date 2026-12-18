@@ -25,6 +25,7 @@ add_executable(ebony
         src/FsUtil.cpp src/InfoPanel.cpp src/OpenWith.cpp
         src/CloseButton.cpp
         src/Archive.cpp src/CompressPanel.cpp
+        src/ImageConvert.cpp src/ImagePanel.cpp
         src/SettingsPanel.hpp
         src/Settings.cpp
         src/Settings.hpp

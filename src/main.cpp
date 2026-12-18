@@ -1,5 +1,7 @@
 #include "FileChooserBackend.hpp"
 #include "FileManagerService.hpp"
+#include "FileSystemPane.hpp"
+#include "ImageConvert.hpp"
 #include "MainWindow.hpp"
 #include "Theme.hpp"
 #include <QApplication>
@@ -12,10 +14,12 @@
 #include <QGuiApplication>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QMenu>
 #include <QStandardPaths>
 #include <QStyleFactory>
 #include <QTimer>
 #include <QUrl>
+#include <cstring>
 #include <memory>
 #include <unistd.h>
 #include <QSettings>
@@ -63,6 +67,10 @@ qint64 processAgeMs() {
 } // namespace
 
 int main(int argc, char *argv[]) {
+  // The image converter of the operation queue is this same program: no window, no widgets, only the image plugins.
+  if (argc >= 2 && std::strcmp(argv[1], "--convert-images") == 0) {
+    return mango::imageconv::runCli(argc, argv);
+  }
   const qint64 age0 = processAgeMs(); // before Qt starts: what the loader and the libraries cost
   QApplication app(argc, argv);
 
@@ -148,6 +156,21 @@ int main(int argc, char *argv[]) {
     w.openPaths(paths, true); // the first path replaces the start folder
   }
   QTimer::singleShot(0, &w, [mark] { mark("event loop running"); });
+  // "Convert image..." at the end of the context menu of the file list, after the items of the plugins.
+  QTimer::singleShot(0, &w, [&w] {
+    const auto previous = FileSystemPane::menuExtender;
+    FileSystemPane::menuExtender = [&w, previous](QMenu &menu, const QStringList &paths, const QString &dir) {
+      if (previous) {
+        previous(menu, paths, dir);
+      }
+      const QStringList images = mango::imageconv::images(paths);
+      if (images.isEmpty() || mango::imageconv::formats().isEmpty()) {
+        return;
+      }
+      menu.addAction(images.size() == 1 ? QObject::tr("Convert image…") : QObject::tr("Convert %1 images…").arg(images.size()),
+                     [&w, images] { w.convertImages(images); });
+    };
+  });
 
   QLocalServer server;
   if (reuse) {

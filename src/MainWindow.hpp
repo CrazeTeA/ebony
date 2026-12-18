@@ -34,6 +34,7 @@ public:
   // Opens folders (or the folders of files, with the file selected) in tabs. startup=true: the first path
   // replaces the current folder instead of opening a tab. Also called when a second launch hands over paths.
   void openPaths(const QStringList &paths, bool startup);
+  void convertImages(const QStringList &paths); // "Convert image...": the card, then a job of the operation queue
 
 protected:
   void resizeEvent(QResizeEvent *) override;
