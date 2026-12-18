@@ -147,6 +147,9 @@ int main(int argc, char *argv[]) {
   mark("theme");
 
   MainWindow w;
+  if (mango::theme::propBool(QStringLiteral("window.translucent"), false)) {
+    w.setAttribute(Qt::WA_TranslucentBackground); // a glass theme: before the window is shown
+  }
   mark("MainWindow built");
   if (!portalOnly) { // started by the portal: the window stays hidden until someone opens Ebony
     w.show();

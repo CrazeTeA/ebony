@@ -25,7 +25,7 @@ accent = #FF9E64
 
 - Sections look like `[section]`, entries like `key = value`. Keys are case-insensitive.
 - Comments: a line starting with `#` or `;`, or the tail of a line after whitespace and `#`.
-- Colors: `#RRGGBB` or a Qt color name (`red`, `tomato`, ...).
+- Colors: `#RRGGBB`, `#AARRGGBB` (with transparency, see `[widget.window]`) or a Qt color name (`red`, `tomato`, ...).
 - The `[qss]` section is the exception: everything up to the next section is read verbatim
   (use normal `/* ... */` comments there).
 
@@ -86,6 +86,7 @@ lists what it wants to change.
 | `[widget.row]` | `selection` | `bar`, `fill`, `dot` | same |
 | `[widget.row]` | `hover` | `fill`, `outline` | same |
 | `[widget.icons]` | `style` | `color`, `mono`, `dots` (a dot matrix) | works |
+| `[widget.window]` | `translucent` | `true`, `false` | works: the window gets an alpha channel, so colors with alpha show what is behind it. The blur is made by the compositor (Mango: `blur=1`); `docs/examples/AeroGlass.ebtheme` is an example |
 
 `[widget.close]` is the cross of the tabs and of the cards (for example, the file properties card). By
 default it follows `[widget.progress] shape`: a theme with dotted progress (Nothing) gets a cross made of

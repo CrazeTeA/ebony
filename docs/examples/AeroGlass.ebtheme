@@ -1,0 +1,129 @@
+# Aero Glass - a test theme: the glass of Windows Vista / 7 with the transparency of a modern "liquid glass".
+# The window is translucent. What is behind it is blurred by the compositor (Mango: blur=1, see docs/THEMES.md).
+# Colors may have an alpha channel: #AARRGGBB.
+
+[meta]
+name   = Aero Glass
+author = Ebony
+base   = ivory
+dark   = false
+
+[colors]
+bg       = #B3A6CDF2  # the glass of the window: icy blue, about 55% opaque
+surface  = #C8FFFFFF  # panels: milky glass
+elevated = #EBE6F1FF  # selected row, inputs, cards: almost opaque, a little blue
+border   = #8C3C6EA5  # thin blue-gray outlines
+text     = #FF0B2540
+textDim  = #FF3A5470
+accent   = #FF1F6FC4  # the blue of Windows 7
+
+[metrics]
+radius      = 8
+radiusSmall = 4
+rowHeight   = 28
+
+[fonts]
+ui      = Segoe UI, Selawik, Noto Sans, Open Sans, DejaVu Sans, sans-serif
+display = Segoe UI Light, Selawik Light, Noto Sans, sans-serif
+size    = 13
+
+[widget.window]
+translucent = true  # the window has an alpha channel: needed for any transparent color above
+
+[widget.row]
+selection = bar
+hover     = fill
+
+[widget.icons]
+style = color
+
+[widget.progress]
+shape = bar
+
+[widget.reveal]
+style = wipe
+
+[widget.close]
+style = cross
+
+[qss]
+/* Everything is painted with transparency; the compositor blurs what is behind the window. */
+QWidget { background:transparent; }
+QMainWindow { background:@bg; }
+QSplitter::handle { background:transparent; }
+QToolTip { background:@elevated; color:@text; border:1px solid @border; border-radius:3px; }
+
+/* Panels: milky glass, a bright edge and a soft reflection at the top */
+QFrame#Surface, QFrame#Preview, QListWidget#Sidebar {
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,200), stop:0.35 rgba(255,255,255,170), stop:1 rgba(232,243,255,160));
+  border:1px solid rgba(255,255,255,235);
+  border-radius:@radiuspx;
+}
+QFrame#Surface[active="true"] { border:1px solid @accent; }
+
+/* Cards */
+QFrame#Overlay {
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,245), stop:1 rgba(222,236,252,245));
+  border:1px solid rgba(255,255,255,255);
+  border-radius:@radiuspx;
+}
+
+/* Column headers, the status bar */
+QHeaderView::section {
+  color:@text;
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,170), stop:1 rgba(214,230,248,150));
+  border:0; border-right:1px solid rgba(60,110,165,60); border-bottom:1px solid rgba(60,110,165,90); padding:4px 6px;
+}
+QStatusBar { background:rgba(255,255,255,70); color:@text; border-top:1px solid rgba(255,255,255,200); }
+
+/* Buttons: the glossy Aero button */
+QPushButton {
+  color:@text; border:1px solid rgba(60,110,165,190); border-radius:@radiusSmallpx;
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,240), stop:0.48 rgba(236,245,254,235), stop:0.5 rgba(214,232,250,235), stop:1 rgba(238,247,255,240));
+}
+QPushButton:hover {
+  border-color:@accent;
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,250), stop:0.48 rgba(222,240,255,245), stop:0.5 rgba(190,224,255,245), stop:1 rgba(214,236,255,250));
+}
+QPushButton:pressed, QPushButton:checked {
+  border-color:@accent;
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(196,222,248,245), stop:0.5 rgba(176,210,244,245), stop:1 rgba(204,228,250,245));
+}
+QPushButton#BannerAccept {
+  color:white; border-color:rgba(20,70,140,255);
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(120,185,250,255), stop:0.48 rgba(60,140,230,255), stop:0.5 rgba(30,112,214,255), stop:1 rgba(60,150,236,255));
+}
+QPushButton#ThemeChip { background:transparent; border:none; color:@textDim; padding:2px 10px; }
+QPushButton#ThemeChip:hover { color:@accent; }
+
+/* Inputs */
+QLineEdit {
+  color:@text; background:rgba(255,255,255,235); border:1px solid rgba(60,110,165,170); border-radius:@radiusSmallpx;
+  selection-background-color:@accent; selection-color:white;
+}
+QLineEdit:focus { border:1px solid @accent; }
+QFrame#Surface QLineEdit, QFrame#Preview QLineEdit { background:rgba(255,255,255,235); }
+
+/* Scroll bars: glass handles */
+QScrollBar:vertical { background:rgba(255,255,255,70); width:12px; margin:0; border-radius:6px; }
+QScrollBar::handle:vertical {
+  background:qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(255,255,255,235), stop:1 rgba(200,222,246,235));
+  border:1px solid rgba(60,110,165,150); border-radius:5px; min-height:28px; margin:1px;
+}
+QScrollBar::handle:vertical:hover { border-color:@accent; }
+QScrollBar:horizontal { background:rgba(255,255,255,70); height:12px; margin:0; border-radius:6px; }
+QScrollBar::handle:horizontal {
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,235), stop:1 rgba(200,222,246,235));
+  border:1px solid rgba(60,110,165,150); border-radius:5px; min-width:28px; margin:1px;
+}
+QScrollBar::handle:horizontal:hover { border-color:@accent; }
+
+/* Menus */
+QMenu { background:rgba(247,251,255,245); color:@text; border:1px solid rgba(60,110,165,190); border-radius:6px; padding:3px; }
+QMenu::item { padding:5px 22px 5px 12px; border:1px solid transparent; border-radius:3px; }
+QMenu::item:selected {
+  background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(238,247,255,255), stop:1 rgba(205,229,252,255));
+  border:1px solid rgba(125,162,206,255); color:@text;
+}
+QMenu::item:disabled { color:@textDim; }
+QMenu::separator { height:1px; background:rgba(60,110,165,70); margin:4px 8px; }

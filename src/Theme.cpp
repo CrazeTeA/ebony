@@ -51,6 +51,12 @@ QStringList fontList(const QString &v) {
   return out;
 }
 
+// A color for a style sheet: #RRGGBB, or rgba() when it has transparency (name() would lose the alpha channel).
+QString css(const QColor &c) {
+  return c.alpha() == 255 ? c.name()
+                          : QStringLiteral("rgba(%1,%2,%3,%4)").arg(c.red()).arg(c.green()).arg(c.blue()).arg(c.alpha());
+}
+
 // Токен темы (bg, accent...) или обычный цвет.
 QColor resolveColor(const QString &value, const QColor &def) {
   const QString s = value.trimmed().toLower();
@@ -68,17 +74,17 @@ QColor resolveColor(const QString &value, const QColor &def) {
 // Подставляет @переменные темы в текст [qss]. Длинные имена идут раньше коротких (@textDim до @text).
 QString expandQss(QString qss, const Theme &t) {
   const std::pair<QString, QString> vars[] = {
-      {QStringLiteral("@textDim"), t.textDim.name()},
+      {QStringLiteral("@textDim"), css(t.textDim)},
       {QStringLiteral("@radiusSmall"), QString::number(t.radiusSmall)},
       {QStringLiteral("@rowHeight"), QString::number(t.rowHeight)},
-      {QStringLiteral("@elevated"), t.elevated.name()},
+      {QStringLiteral("@elevated"), css(t.elevated)},
       {QStringLiteral("@fontSize"), QString::number(t.fontSize)},
-      {QStringLiteral("@surface"), t.surface.name()},
-      {QStringLiteral("@accent"), t.accent.name()},
-      {QStringLiteral("@border"), t.border.name()},
+      {QStringLiteral("@surface"), css(t.surface)},
+      {QStringLiteral("@accent"), css(t.accent)},
+      {QStringLiteral("@border"), css(t.border)},
       {QStringLiteral("@radius"), QString::number(t.radius)},
-      {QStringLiteral("@text"), t.text.name()},
-      {QStringLiteral("@bg"), t.bg.name()},
+      {QStringLiteral("@text"), css(t.text)},
+      {QStringLiteral("@bg"), css(t.bg)},
   };
   for (const auto &v : vars) {
     qss.replace(v.first, v.second, Qt::CaseInsensitive);
@@ -552,6 +558,19 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
 
   // Параметры виджетов: словарь целиком + готовые значения самых частых вариантов.
   widgetProps = t.props;
+  // A glass theme needs windows with an alpha channel. The attribute is changed only when it differs; the window
+  // is shown again, because its surface is made again with or without the alpha channel.
+  const bool glass = propBool(QStringLiteral("window.translucent"), false);
+  for (QWidget *w : QApplication::topLevelWidgets()) {
+    if (qobject_cast<QMainWindow *>(w) != nullptr && w->testAttribute(Qt::WA_TranslucentBackground) != glass) {
+      const bool shown = w->isVisible();
+      w->setAttribute(Qt::WA_TranslucentBackground, glass);
+      if (shown) {
+        w->hide();
+        w->show();
+      }
+    }
+  }
   progressStyle = prop(QStringLiteral("progress.shape")).toLower() == QLatin1String("dots") ? ProgressStyle::Dots
                                                                                               : ProgressStyle::Smooth;
   {
@@ -715,10 +734,10 @@ QScrollBar:horizontal { background:transparent; height:8px; margin:0; }
 QScrollBar::handle:horizontal { background:%5; border-radius:%11px; min-width:24px; }
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0; }
 )")
-                              .arg(bg.name(), text.name(), surface.name(), elevated.name(), border.name(), accent.name())
+                              .arg(css(bg), css(text), css(surface), css(elevated), css(border), css(accent))
                               .arg(metrics::radius)
                               .arg(metrics::radiusSmall)
-                              .arg(textDim.name())
+                              .arg(css(textDim))
                               .arg(metrics::fontSize)
                               .arg(std::min(4, metrics::radiusSmall));
   // [qss] темы идёт после встроенного стиля, поэтому при равной специфичности побеждает.
