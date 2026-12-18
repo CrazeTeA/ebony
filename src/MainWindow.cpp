@@ -1870,8 +1870,8 @@ void MainWindow::convertImages(const QStringList &paths) {
     return;
   }
   auto *panel = new ImagePanel(images, centralWidget());
-  connect(panel, &ImagePanel::requested, this, [this, images](const QString &id, int quality) {
-    mango::imageconv::enqueue(queue_, images, id, quality);
+  connect(panel, &ImagePanel::requested, this, [this, images](const QString &id, int quality, bool keepMeta) {
+    mango::imageconv::enqueue(queue_, images, id, quality, keepMeta);
   });
   connect(panel, &ImagePanel::closed, this, [this] {
     if (active_ != nullptr) {

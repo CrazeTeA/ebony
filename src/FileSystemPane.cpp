@@ -59,6 +59,7 @@
 #include <QShowEvent>
 #include "Archive.hpp"
 #include "CompressPanel.hpp"
+#include "ImageConvert.hpp"
 #include "ArchiveView.hpp"
 #include "FileOps.hpp"
 #include <QPushButton>
@@ -1913,6 +1914,13 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     }
     add(*am, tr("Compress…"), QString(), true,
         [this, sel] { emit archiveAction(QStringLiteral("compress"), sel, QString()); });
+    if (convertImagesHook) { // pictures among the selected items: convert them (the card asks for the format)
+      const QStringList imgs = mango::imageconv::images(sel);
+      if (!imgs.isEmpty() && !mango::imageconv::formats().isEmpty()) {
+        add(menu, imgs.size() == 1 ? tr("Convert image…") : tr("Convert %1 images…").arg(imgs.size()), QString(), true,
+            [imgs] { convertImagesHook(imgs); });
+      }
+    }
     menu.addSeparator();
     add(menu, tr("Rename"), QStringLiteral("F2"), !multi, [this] { renameCurrent(); });
     add(menu, tr("Copy path"), QString(), true, [copyPaths, sel] { copyPaths(sel); });

@@ -362,6 +362,14 @@
         <translation>Komprimieren …</translation>
     </message>
     <message>
+        <source>Convert image…</source>
+        <translation>Bild konvertieren…</translation>
+    </message>
+    <message>
+        <source>Convert %1 images…</source>
+        <translation>%1 Bilder konvertieren…</translation>
+    </message>
+    <message>
         <source>Rename</source>
         <translation>Umbenennen</translation>
     </message>
@@ -451,6 +459,14 @@
     <message>
         <source>Quality</source>
         <translation>Qualität</translation>
+    </message>
+    <message>
+        <source>Keep photo data (EXIF, GPS, dates)</source>
+        <translation>Foto-Daten behalten (EXIF, GPS, Datum)</translation>
+    </message>
+    <message>
+        <source>Key: M</source>
+        <translation>Taste: M</translation>
     </message>
     <message>
         <source>Convert</source>
@@ -1677,14 +1693,6 @@
     <message>
         <source>Conversion failed</source>
         <translation>Konvertierung fehlgeschlagen</translation>
-    </message>
-    <message>
-        <source>Convert image…</source>
-        <translation>Bild konvertieren…</translation>
-    </message>
-    <message>
-        <source>Convert %1 images…</source>
-        <translation>%1 Bilder konvertieren…</translation>
     </message>
 </context>
 <context>

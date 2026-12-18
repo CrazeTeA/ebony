@@ -85,6 +85,8 @@ public:
   QStringList pickedPaths() const;
   // Plugins add items to the end of the context menu: (menu, selected paths, or none on empty space, current folder).
   static inline std::function<void(QMenu &, const QStringList &, const QString &)> menuExtender;
+  // "Convert image..." of the context menu: the window opens the card (set in main.cpp).
+  static inline std::function<void(const QStringList &)> convertImagesHook;
   // The answer to archiveAction("list"): the contents of an archive opened as a folder.
   void setArchiveEntries(const QString &archive, const QList<mango::archive::Entry> &entries, const QString &error);
 

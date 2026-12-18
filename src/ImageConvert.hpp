@@ -23,8 +23,10 @@ const QList<Format> &formats(); // only the formats Qt can write on this machine
 const Format *formatById(const QString &id);
 bool isImage(const QString &path);               // a file Qt can read (by the suffix)
 QStringList images(const QStringList &paths);    // the readable ones among the paths
+// exiftool is installed: the data of a photo (EXIF, GPS, dates) can be copied into the new file.
+bool canKeepMetadata();
 // Puts the conversion into the queue; returns the id of the job (0 = nothing to do).
-int enqueue(OperationQueue *queue, const QStringList &paths, const QString &formatId, int quality);
+int enqueue(OperationQueue *queue, const QStringList &paths, const QString &formatId, int quality, bool keepMeta);
 // The converter process: ebony --convert-images <format> <quality> <outDir or -> <files...>.
 int runCli(int argc, char **argv);
 } // namespace mango::imageconv

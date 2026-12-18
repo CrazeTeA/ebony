@@ -87,6 +87,16 @@ ImagePanel::ImagePanel(const QStringList &paths, QWidget *host) : QFrame(host), 
   qr->addWidget(qualityText_);
   root->addWidget(qualityRow_);
 
+  if (mango::imageconv::canKeepMetadata()) {
+    meta_ = new QPushButton(tr("Keep photo data (EXIF, GPS, dates)"));
+    meta_->setCheckable(true);
+    meta_->setChecked(QSettings().value(QStringLiteral("convert/meta"), true).toBool());
+    meta_->setFocusPolicy(Qt::NoFocus);
+    meta_->setStyleSheet(chipStyle);
+    meta_->setToolTip(tr("Key: M"));
+    root->addWidget(meta_, 0, Qt::AlignLeft);
+  }
+
   auto *buttons = new QHBoxLayout;
   buttons->addStretch(1);
   auto *cancel = new QPushButton(QCoreApplication::translate("CompressPanel", "Cancel"));
@@ -172,7 +182,11 @@ void ImagePanel::submit() {
   if (f->lossy) {
     s.setValue(QStringLiteral("convert/quality/") + formatId_, q);
   }
-  emit requested(formatId_, q);
+  const bool keep = meta_ != nullptr && meta_->isChecked();
+  if (meta_ != nullptr) {
+    s.setValue(QStringLiteral("convert/meta"), keep);
+  }
+  emit requested(formatId_, q, keep);
   dismiss();
 }
 
@@ -207,6 +221,11 @@ void ImagePanel::keyPressEvent(QKeyEvent *e) {
   case Qt::Key_Return:
   case Qt::Key_Enter:
     submit();
+    return;
+  case Qt::Key_M:
+    if (meta_ != nullptr) {
+      meta_->toggle();
+    }
     return;
   case Qt::Key_Left:
     stepFormat(-1);

@@ -4,6 +4,7 @@
 
 class QButtonGroup;
 class QLabel;
+class QPushButton;
 class QSlider;
 
 // "Convert images" card over the window: the format and, for lossy formats, the quality.
@@ -14,7 +15,7 @@ public:
   ImagePanel(const QStringList &paths, QWidget *host);
 
 signals:
-  void requested(const QString &formatId, int quality);
+  void requested(const QString &formatId, int quality, bool keepMeta);
   void closed();
 
 protected:
@@ -33,6 +34,7 @@ private:
   QString formatId_;
   QWidget *qualityRow_ = nullptr;
   QSlider *quality_ = nullptr;
+  QPushButton *meta_ = nullptr; // keep the data of the photo (only if exiftool is installed)
   QLabel *qualityText_ = nullptr;
   QButtonGroup *group_ = nullptr;
   bool dismissed_ = false;

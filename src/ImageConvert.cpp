@@ -1,5 +1,6 @@
 #include "ImageConvert.hpp"
 #include "OperationQueue.hpp"
+#include <QColorSpace>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -8,6 +9,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QPainter>
+#include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <csignal>
@@ -27,8 +29,28 @@ QString freePath(const QString &dir, const QString &stem, const QString &ext) {
   return path;
 }
 
+const QString &exiftool() {
+  static const QString path = QStandardPaths::findExecutable(QStringLiteral("exiftool"));
+  return path;
+}
+
+// The data of a photo (EXIF, GPS, dates, XMP) from the source into the new file. The picture has already been turned
+// upright when it was read, so the orientation is reset. A format that cannot hold such data keeps nothing.
+void copyMetadata(const QString &src, const QString &dst) {
+  if (exiftool().isEmpty()) {
+    return;
+  }
+  QProcess p;
+  p.start(exiftool(), {QStringLiteral("-q"), QStringLiteral("-overwrite_original"), QStringLiteral("-TagsFromFile"), src,
+                       QStringLiteral("-all:all"), QStringLiteral("-Orientation#=1"), dst});
+  if (!p.waitForFinished(30000)) {
+    p.kill();
+    p.waitForFinished(1000);
+  }
+}
+
 // "" = done, otherwise the reason.
-QString convertOne(const QString &src, const QString &outDir, const Format &f, int quality) {
+QString convertOne(const QString &src, const QString &outDir, const Format &f, int quality, bool keepMeta) {
   QImageReader reader(src);
   reader.setAutoTransform(true); // the orientation from EXIF
   QImage img = reader.read();
@@ -38,6 +60,7 @@ QString convertOne(const QString &src, const QString &outDir, const Format &f, i
   if (!f.alpha && img.hasAlphaChannel()) { // a format without transparency: a white background
     QImage flat(img.size(), QImage::Format_RGB32);
     flat.fill(Qt::white);
+    flat.setColorSpace(img.colorSpace()); // the color profile must not get lost
     {
       QPainter p(&flat);
       p.drawImage(0, 0, img);
@@ -57,9 +80,18 @@ QString convertOne(const QString &src, const QString &outDir, const Format &f, i
     QFile::remove(part);
     return why;
   }
+  if (keepMeta) {
+    copyMetadata(src, part);
+  }
   if (!QFile::rename(part, target)) {
     QFile::remove(part);
     return QStringLiteral("cannot create ") + target;
+  }
+  if (keepMeta) { // the file is as old as the photo
+    QFile out(target);
+    if (out.open(QIODevice::ReadWrite)) {
+      out.setFileTime(fi.lastModified(), QFileDevice::FileModificationTime);
+    }
   }
   return QString();
 }
@@ -125,7 +157,9 @@ QStringList images(const QStringList &paths) {
   return out;
 }
 
-int enqueue(OperationQueue *queue, const QStringList &paths, const QString &formatId, int quality) {
+bool canKeepMetadata() { return !exiftool().isEmpty(); }
+
+int enqueue(OperationQueue *queue, const QStringList &paths, const QString &formatId, int quality, bool keepMeta) {
   const Format *f = formatById(formatId);
   if (queue == nullptr || f == nullptr || paths.isEmpty()) {
     return 0;
@@ -136,7 +170,8 @@ int enqueue(OperationQueue *queue, const QStringList &paths, const QString &form
   }
   OperationQueue::Command c;
   c.program = exe;
-  c.args = QStringList{QStringLiteral("--convert-images"), f->id, QString::number(quality), QStringLiteral("-")} + paths;
+  c.args = QStringList{QStringLiteral("--convert-images"), f->id, QString::number(quality), QStringLiteral("-"),
+                      QString::fromLatin1(keepMeta ? "meta" : "nometa")} + paths;
   c.measure = paths; // the size of the job: the bytes of the pictures
   c.percent = true;  // the converter prints "NN%" after every picture
   c.title = paths.size() == 1 ? QObject::tr("Converting: %1 → %2").arg(QFileInfo(paths.first()).fileName(), f->label)
@@ -150,8 +185,8 @@ int runCli(int argc, char **argv) {
   QCoreApplication app(argc, argv); // the image plugins are found through it; no window, no display needed
   QImageReader::setAllocationLimit(0); // big photos are normal here
   const QStringList a = app.arguments();
-  if (a.size() < 6) {
-    std::fprintf(stderr, "Error: usage: --convert-images <format> <quality> <outDir|-> <files...>\n");
+  if (a.size() < 7) {
+    std::fprintf(stderr, "Error: usage: --convert-images <format> <quality> <outDir|-> <meta|nometa> <files...>\n");
     return 2;
   }
   const Format *f = formatById(a[2]);
@@ -164,7 +199,8 @@ int runCli(int argc, char **argv) {
   std::signal(SIGTERM, onSignal); // cancel: the picture in work is finished, then the process ends
   std::signal(SIGINT, onSignal);
 
-  const QStringList files = a.mid(5);
+  const bool keepMeta = a[5] == QLatin1String("meta");
+  const QStringList files = a.mid(6);
   qint64 total = 0;
   for (const QString &p : files) {
     total += QFileInfo(p).size();
@@ -176,7 +212,7 @@ int runCli(int argc, char **argv) {
     if (g_stop != 0) {
       break;
     }
-    const QString why = convertOne(p, outDir, *f, quality);
+    const QString why = convertOne(p, outDir, *f, quality, keepMeta);
     if (!why.isEmpty()) {
       ++failed;
       std::fprintf(stderr, "Error: %s: %s\n", QFileInfo(p).fileName().toUtf8().constData(), why.toUtf8().constData());

@@ -362,6 +362,14 @@
         <translation>Сжать…</translation>
     </message>
     <message>
+        <source>Convert image…</source>
+        <translation>Конвертировать изображение…</translation>
+    </message>
+    <message>
+        <source>Convert %1 images…</source>
+        <translation>Конвертировать изображения (%1)…</translation>
+    </message>
+    <message>
         <source>Rename</source>
         <translation>Переименовать</translation>
     </message>
@@ -451,6 +459,14 @@
     <message>
         <source>Quality</source>
         <translation>Качество</translation>
+    </message>
+    <message>
+        <source>Keep photo data (EXIF, GPS, dates)</source>
+        <translation>Сохранить данные фото (EXIF, GPS, даты)</translation>
+    </message>
+    <message>
+        <source>Key: M</source>
+        <translation>Клавиша: M</translation>
     </message>
     <message>
         <source>Convert</source>
@@ -1677,14 +1693,6 @@
     <message>
         <source>Conversion failed</source>
         <translation>Не удалось конвертировать</translation>
-    </message>
-    <message>
-        <source>Convert image…</source>
-        <translation>Конвертировать изображение…</translation>
-    </message>
-    <message>
-        <source>Convert %1 images…</source>
-        <translation>Конвертировать изображения (%1)…</translation>
     </message>
 </context>
 <context>

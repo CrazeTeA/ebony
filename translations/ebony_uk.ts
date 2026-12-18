@@ -362,6 +362,14 @@
         <translation>Стиснути…</translation>
     </message>
     <message>
+        <source>Convert image…</source>
+        <translation>Конвертувати зображення…</translation>
+    </message>
+    <message>
+        <source>Convert %1 images…</source>
+        <translation>Конвертувати зображення (%1)…</translation>
+    </message>
+    <message>
         <source>Rename</source>
         <translation>Перейменувати</translation>
     </message>
@@ -451,6 +459,14 @@
     <message>
         <source>Quality</source>
         <translation>Якість</translation>
+    </message>
+    <message>
+        <source>Keep photo data (EXIF, GPS, dates)</source>
+        <translation>Зберегти дані фото (EXIF, GPS, дати)</translation>
+    </message>
+    <message>
+        <source>Key: M</source>
+        <translation>Клавіша: M</translation>
     </message>
     <message>
         <source>Convert</source>
@@ -1677,14 +1693,6 @@
     <message>
         <source>Conversion failed</source>
         <translation>Не вдалося конвертувати</translation>
-    </message>
-    <message>
-        <source>Convert image…</source>
-        <translation>Конвертувати зображення…</translation>
-    </message>
-    <message>
-        <source>Convert %1 images…</source>
-        <translation>Конвертувати зображення (%1)…</translation>
     </message>
 </context>
 <context>

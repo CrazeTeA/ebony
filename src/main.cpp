@@ -156,21 +156,8 @@ int main(int argc, char *argv[]) {
     w.openPaths(paths, true); // the first path replaces the start folder
   }
   QTimer::singleShot(0, &w, [mark] { mark("event loop running"); });
-  // "Convert image..." at the end of the context menu of the file list, after the items of the plugins.
-  QTimer::singleShot(0, &w, [&w] {
-    const auto previous = FileSystemPane::menuExtender;
-    FileSystemPane::menuExtender = [&w, previous](QMenu &menu, const QStringList &paths, const QString &dir) {
-      if (previous) {
-        previous(menu, paths, dir);
-      }
-      const QStringList images = mango::imageconv::images(paths);
-      if (images.isEmpty() || mango::imageconv::formats().isEmpty()) {
-        return;
-      }
-      menu.addAction(images.size() == 1 ? QObject::tr("Convert image…") : QObject::tr("Convert %1 images…").arg(images.size()),
-                     [&w, images] { w.convertImages(images); });
-    };
-  });
+  // "Convert image..." of the context menu of the file list opens the card of the window.
+  FileSystemPane::convertImagesHook = [&w](const QStringList &paths) { w.convertImages(paths); };
 
   QLocalServer server;
   if (reuse) {
