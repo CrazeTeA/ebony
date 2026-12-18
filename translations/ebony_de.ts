@@ -1483,6 +1483,10 @@
         <translation>Einfarbig</translation>
     </message>
     <message>
+        <source>Dots</source>
+        <translation>Punkte</translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation>Schrift</translation>
     </message>

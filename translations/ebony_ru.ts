@@ -1483,6 +1483,10 @@
         <translation>Монохромные</translation>
     </message>
     <message>
+        <source>Dots</source>
+        <translation>Точки</translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation>Шрифт</translation>
     </message>

@@ -85,7 +85,7 @@ lists what it wants to change.
 | `[widget.progress]` | `dotSize`, `dotGap` | number, px | same |
 | `[widget.row]` | `selection` | `bar`, `fill`, `dot` | same |
 | `[widget.row]` | `hover` | `fill`, `outline` | same |
-| `[widget.icons]` | `style` | `color`, `mono` | same |
+| `[widget.icons]` | `style` | `color`, `mono`, `dots` (a dot matrix) | works |
 
 `[widget.close]` is the cross of the tabs and of the cards (for example, the file properties card). By
 default it follows `[widget.progress] shape`: a theme with dotted progress (Nothing) gets a cross made of

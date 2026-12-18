@@ -17,7 +17,7 @@ namespace mango::theme {
 // Варианты оформления самописных виджетов. Значения берутся из секций [widget.*] темы
 // (см. docs/THEMES.md) и пересчитываются при каждой смене темы.
 enum class ProgressStyle { Smooth, Dots };       // полоса копирования: плавная или из точек
-enum class IconStyle { Color, Mono };            // иконки файлов: цветные или одноцветные контурные
+enum class IconStyle { Color, Mono, Dots };            // иконки файлов: цветные или одноцветные контурные
 enum class RevealStyle { Circle, Dots, Wipe };   // анимация смены темы
 enum class SelectionStyle { Bar, Fill, Dot };    // выделение строки: полоска слева, заливка акцентом, точка
 

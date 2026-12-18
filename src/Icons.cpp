@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QIcon>
+#include <QImage>
 #include <QPixmap>
 #include <QSettings>
 #include <algorithm>
@@ -52,8 +53,77 @@ Kind kindForSuffix(const QString &s) {
   return map.value(s, Kind::File);
 }
 
+// The Dots style (the Nothing look): the icon is drawn small in the Mono style, and every cell it fills becomes a
+// round dot, the bigger the more of the cell is covered. The result is cached: the lists paint many icons.
+static void paintDots(QPainter *p, Kind kind, const QRect &r) {
+  namespace th = mango::theme;
+  const qreal dpr = p->device()->devicePixelRatioF();
+  const int side = std::min(r.width(), r.height());
+  const int n = side <= 18 ? 8 : side <= 26 ? 10 : side <= 40 ? 12 : 16; // cells per side
+  static QHash<QString, QPixmap> cache;
+  const QString key = QString::number(static_cast<int>(kind)) + QLatin1Char('/') + QString::number(side) + QLatin1Char('/') +
+                      QString::number(dpr) + QLatin1Char('/') + th::accent.name() + th::textDim.name();
+  auto it = cache.constFind(key);
+  if (it == cache.constEnd()) {
+    if (cache.size() > 300) {
+      cache.clear();
+    }
+    constexpr int s = 4; // the icon is drawn s times bigger and counted by cells
+    QImage hi(n * s, n * s, QImage::Format_ARGB32_Premultiplied);
+    hi.fill(Qt::transparent);
+    {
+      QPainter hp(&hi);
+      const th::IconStyle saved = th::iconStyle;
+      th::iconStyle = th::IconStyle::Mono;
+      paintBuiltin(&hp, kind, QRect(0, 0, n * s, n * s));
+      th::iconStyle = saved;
+    }
+    QPixmap pm(QSize(side, side) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    {
+      QPainter dp(&pm);
+      dp.setRenderHint(QPainter::Antialiasing);
+      dp.setPen(Qt::NoPen);
+      const double cell = static_cast<double>(side) / n;
+      for (int cy = 0; cy < n; ++cy) {
+        for (int cx = 0; cx < n; ++cx) {
+          double a = 0.0;
+          double red = 0.0;
+          double green = 0.0;
+          double blue = 0.0;
+          for (int y = 0; y < s; ++y) {
+            for (int x = 0; x < s; ++x) {
+              const QRgb px = hi.pixel(cx * s + x, cy * s + y);
+              a += qAlpha(px);
+              red += qRed(px);
+              green += qGreen(px);
+              blue += qBlue(px);
+            }
+          }
+          const double cover = a / (255.0 * s * s);
+          if (cover < 0.12) {
+            continue;
+          }
+          dp.setBrush(QColor(std::clamp(static_cast<int>(red / a * 255.0), 0, 255),
+                             std::clamp(static_cast<int>(green / a * 255.0), 0, 255),
+                             std::clamp(static_cast<int>(blue / a * 255.0), 0, 255)));
+          const double rad = cell * 0.5 * 0.92 * std::clamp(0.42 + cover * 0.9, 0.0, 1.0);
+          dp.drawEllipse(QPointF((cx + 0.5) * cell, (cy + 0.5) * cell), rad, rad);
+        }
+      }
+    }
+    it = cache.insert(key, pm);
+  }
+  p->drawPixmap(QPoint(r.left() + (r.width() - side) / 2, r.top() + (r.height() - side) / 2), it.value());
+}
+
 static void paintBuiltin(QPainter *p, Kind kind, const QRect &r) {
   using namespace mango::theme;
+  if (iconStyle == IconStyle::Dots) {
+    paintDots(p, kind, r);
+    return;
+  }
   // Mono: every kind of file is drawn in one quiet color (folders and Home keep the accent).
   const bool mono = iconStyle == IconStyle::Mono;
   const QColor kBlue = mono ? textDim : mango::icons::kBlue;
@@ -309,11 +379,14 @@ QPixmap sampleStrip(const QString &token, int size, qreal dpr) {
     } else {
       const th::IconStyle saved = th::iconStyle;
       const QString v = token.mid(6);
+      const QString themeIcons = th::prop(QStringLiteral("icons.style")).toLower();
+      const th::IconStyle themeStyle = themeIcons == QLatin1String("mono")   ? th::IconStyle::Mono
+                                       : themeIcons == QLatin1String("dots") ? th::IconStyle::Dots
+                                                                             : th::IconStyle::Color;
       th::iconStyle = v == QLatin1String("mono")    ? th::IconStyle::Mono
                       : v == QLatin1String("color") ? th::IconStyle::Color
-                      : th::prop(QStringLiteral("icons.style")).toLower() == QLatin1String("mono")
-                          ? th::IconStyle::Mono
-                          : th::IconStyle::Color;
+                      : v == QLatin1String("dots")  ? th::IconStyle::Dots
+                                                    : themeStyle;
       int x = 0;
       for (const Kind k : kinds) {
         paintBuiltin(&p, k, QRect(x, 0, size, size));

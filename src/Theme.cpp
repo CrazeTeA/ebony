@@ -89,7 +89,7 @@ QString expandQss(QString qss, const Theme &t) {
 // The example theme: created on first launch as ~/.config/ebony/themes/Nothing.ebtheme.
 // It lists every key, so it doubles as a template. The full guide is docs/THEMES.md.
 QString exampleTheme() {
-  return QStringLiteral(R"EBTHEME(# Nothing - the example theme of Ebony: black, white and red, sharp corners, dotted widgets.
+  return QStringLiteral(R"EBTHEME(# Nothing - the example theme of Ebony: black, white and red, sharp corners, everything made of dots.
 # Copy this file, change [meta] name and edit what you like: changes are applied as soon as you save.
 # Full guide: docs/THEMES.md in the repository. Every key is optional and has a default.
 # Lines starting with # or ; are comments. Colors: #RRGGBB or a Qt color name.
@@ -115,8 +115,10 @@ radiusSmall = 0     # rows, inputs, buttons
 rowHeight   = 32    # 22-48
 
 [fonts]
-ui      = Lettera Mono, Space Mono, JetBrains Mono, DejaVu Sans Mono, monospace  # the first installed family wins
-display = NDot 57, Ndot57, Nothing Dot, Space Mono, DejaVu Sans Mono            # big labels (percent, titles)
+# The first installed family wins. NDot 57 is Nothing's own font and is not free to use: it is here only for those
+# who already have it. Free alternatives: Doto (dots, for big labels) and Departure Mono (pixels, for the interface).
+ui      = Lettera Mono, Departure Mono, Space Mono, JetBrains Mono, DejaVu Sans Mono, monospace
+display = NDot 57, Ndot57, Nothing Dot, Doto, Departure Mono, Space Mono, DejaVu Sans Mono
 size    = 12        # pixels (9-20)
 
 [syntax]
@@ -141,7 +143,7 @@ selection = dot     # bar | fill | dot
 hover     = outline # fill | outline
 
 [widget.icons]
-style = mono        # color | mono
+style = mono        # color | mono | dots
 
 [widget.reveal]
 style = dots        # circle | dots | wipe: the theme-switch animation
@@ -152,7 +154,35 @@ style = dots        # circle | dots | wipe: the theme-switch animation
 # Extra Qt Style Sheet: everything below until the next [section] is read verbatim.
 # Variables: @bg @surface @elevated @border @text @textDim @accent @radius @radiusSmall @rowHeight @fontSize
 [qss]
+/* Panels: dotted frames, the active one is red */
+QFrame#Surface, QFrame#Preview, QListWidget#Sidebar { border:1px dotted @border; }
 QFrame#Surface[active="true"] { border:1px solid @accent; }
+/* Cards (settings, compress, lists): black with a white hairline */
+QFrame#Overlay { background:@bg; border:1px solid @text; border-radius:0; }
+/* Column headers, the status bar */
+QHeaderView::section { color:@textDim; border-bottom:1px dotted @border; }
+QStatusBar { border-top:1px dotted @border; }
+/* Buttons and inputs: red on hover and focus */
+QPushButton { background:@bg; border:1px solid @border; }
+QPushButton:hover { border-color:@accent; color:@accent; }
+QPushButton#BannerAccept { background:@accent; color:@text; border-color:@accent; }
+QPushButton#BannerAccept:hover { color:@text; border-color:@text; }
+QLineEdit { background:@bg; border:1px solid @border; }
+QLineEdit:focus { border:1px solid @accent; }
+/* Scroll bars: thin and square */
+QScrollBar:vertical { width:6px; }
+QScrollBar::handle:vertical { background:@textDim; border-radius:0; min-height:24px; }
+QScrollBar::handle:vertical:hover { background:@accent; }
+QScrollBar:horizontal { height:6px; }
+QScrollBar::handle:horizontal { background:@textDim; border-radius:0; min-width:24px; }
+QScrollBar::handle:horizontal:hover { background:@accent; }
+/* Tooltips and menus */
+QToolTip { background:@bg; color:@text; border:1px solid @text; border-radius:0; }
+QMenu { background:@bg; color:@text; border:1px solid @text; border-radius:0; padding:2px; }
+QMenu::item { padding:6px 18px 6px 12px; border-radius:0; }
+QMenu::item:selected { background:@accent; color:@text; }
+QMenu::item:disabled { color:@textDim; }
+QMenu::separator { height:0; border-top:1px dotted @border; margin:4px 6px; }
 )EBTHEME");
 }
 
@@ -524,13 +554,19 @@ void ThemeManager::applyTheme(const Theme &t, bool persist) {
   widgetProps = t.props;
   progressStyle = prop(QStringLiteral("progress.shape")).toLower() == QLatin1String("dots") ? ProgressStyle::Dots
                                                                                               : ProgressStyle::Smooth;
-  iconStyle = prop(QStringLiteral("icons.style")).toLower() == QLatin1String("mono") ? IconStyle::Mono
-                                                                                       : IconStyle::Color;
+  {
+    const QString themeIcons = prop(QStringLiteral("icons.style")).toLower();
+    iconStyle = themeIcons == QLatin1String("mono")   ? IconStyle::Mono
+                : themeIcons == QLatin1String("dots") ? IconStyle::Dots
+                                                      : IconStyle::Color;
+  }
   const QString userIcons = Settings::instance().text(QStringLiteral("appearance/iconStyle"));
   if (userIcons == QLatin1String("mono")) {
     iconStyle = IconStyle::Mono;
   } else if (userIcons == QLatin1String("color")) {
     iconStyle = IconStyle::Color;
+  } else if (userIcons == QLatin1String("dots")) {
+    iconStyle = IconStyle::Dots;
   }
   const QString rv = prop(QStringLiteral("reveal.style")).toLower();
   revealStyle = rv == QLatin1String("dots")   ? RevealStyle::Dots

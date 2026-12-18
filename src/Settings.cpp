@@ -100,8 +100,8 @@ const QList<Option> &all() {
       flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Layout"), QObject::tr("Sidebar"), QString(), true),
       choice(QStringLiteral("appearance/iconStyle"), P("appearance"), QObject::tr("Text and icons"), QObject::tr("Icons"),
              QObject::tr("Icons of the file lists: built-in ones or an icon theme of the system."), QStringLiteral("theme"),
-             {QStringLiteral("theme"), QStringLiteral("color"), QStringLiteral("mono")},
-             {QObject::tr("Theme"), QObject::tr("Color"), QObject::tr("Mono")}),
+             {QStringLiteral("theme"), QStringLiteral("color"), QStringLiteral("mono"), QStringLiteral("dots")},
+             {QObject::tr("Theme"), QObject::tr("Color"), QObject::tr("Mono"), QObject::tr("Dots")}),
       // The icon theme of the system ("" = the built-in icons). It is chosen together with the icon style in one list,
       // so it has no page of its own; it is here for the default and for Reset.
       text(QStringLiteral("appearance/iconTheme"), P("hidden"), QString(), QString(), QString(), QString(), QString()),
