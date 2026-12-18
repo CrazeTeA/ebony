@@ -86,7 +86,8 @@ lists what it wants to change.
 | `[widget.row]` | `selection` | `bar`, `fill`, `dot` | same |
 | `[widget.row]` | `hover` | `fill`, `outline` | same |
 | `[widget.icons]` | `style` | `color`, `mono`, `dots` (a dot matrix) | works |
-| `[widget.window]` | `translucent` | `true`, `false` | works: the window gets an alpha channel, so colors with alpha show what is behind it. The blur is made by the compositor (Mango: `blur=1`); `docs/examples/AeroGlass.ebtheme` is an example |
+| `[widget.window]` | `translucent` | `true`, `false` | works: marks a glass theme. The window itself is always translucent, so colors with alpha (`#AARRGGBB`) show what is behind it; this key turns the blur request on. `docs/examples/AeroGlass.ebtheme` is an example |
+| `[widget.window]` | `blur` | `true`, `false` | works, only with `translucent = true`: `true` (the default) asks the compositor to blur what is behind the window (`ext-background-effect-v1`); `false` leaves the blur to the compositor's own rules, see `docs/GLASS.md` |
 
 `[widget.close]` is the cross of the tabs and of the cards (for example, the file properties card). By
 default it follows `[widget.progress] shape`: a theme with dotted progress (Nothing) gets a cross made of
