@@ -709,6 +709,27 @@ void SettingsPanel::addRow(QVBoxLayout *lay, const settings::Option &o) {
   }
   case settings::Type::Choice: {
     lay->addLayout(names);
+    if (key == QLatin1String("ui/language")) {
+      // The languages as a drop-down list instead of a grid of buttons: it takes one line.
+      auto *pick = new PickButton;
+      const QStringList langValues = o.values;
+      const QStringList langLabels = o.labels;
+      connect(pick, &QPushButton::clicked, this, [this, pick, key, langValues, langLabels] {
+        QList<PickPopup::Item> items;
+        for (int i = 0; i < langValues.size(); ++i) {
+          items.append({langLabels.value(i, langValues[i]), langValues[i]});
+        }
+        auto *pop = new PickPopup(host_, items, Settings::instance().text(key), QObject::tr("Search…"));
+        pop->onPicked = [key](const QString &v) { Settings::instance().set(key, v); };
+        showPopup(pop, pick);
+      });
+      lay->addWidget(pick);
+      sync_.insert(key, [pick, key, langValues, langLabels] {
+        const QString cur = Settings::instance().text(key);
+        pick->setText(langLabels.value(langValues.indexOf(cur), cur) + QStringLiteral("  ▾"));
+      });
+      break;
+    }
     if (key == QLatin1String("appearance/iconStyle")) {
       // The built-in styles and the icon themes of the system in one list; every row shows how its icons look.
       auto *pick = new PickButton;
