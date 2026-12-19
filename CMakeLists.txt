@@ -48,6 +48,12 @@ target_compile_definitions(ebony PRIVATE
 target_link_libraries(ebony PRIVATE
         Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::DBus)
 
+# Built-in example themes: written to ~/.config/ebony/themes on the first launch (ThemeManager::ensureExample).
+qt_add_resources(ebony themes
+        PREFIX "/themes"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/docs/examples"
+        FILES docs/examples/AeroGlass.ebtheme)
+
 # Blur behind a translucent window, asked from the compositor (ext-background-effect-v1).
 # Optional: needs Qt6 WaylandClient (qt6-wayland) and the protocol file from wayland-protocols.
 find_package(PkgConfig QUIET)

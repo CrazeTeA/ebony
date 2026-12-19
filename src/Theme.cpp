@@ -427,19 +427,32 @@ int ThemeManager::indexOf(const QString &name) const {
     }
   }
   QSettings s;
-  constexpr int kExampleVersion = 2; // 1 = Example.ebtheme (Nord), 2 = Nothing.ebtheme
-  if (s.value(QStringLiteral("theme/exampleVersion"), 0).toInt() >= kExampleVersion) {
+  constexpr int kExampleVersion = 3; // 1 = Example.ebtheme (Nord), 2 = Nothing.ebtheme, 3 = AeroGlass.ebtheme
+  const int done = s.value(QStringLiteral("theme/exampleVersion"), 0).toInt();
+  if (done >= kExampleVersion) {
     return;
   }
   s.setValue(QStringLiteral("theme/exampleVersion"), kExampleVersion);
   QDir().mkpath(d.absolutePath());
-  const QString path = d.filePath(QStringLiteral("Nothing.ebtheme"));
-  if (QFileInfo::exists(path)) {
-    return;
+  // A file that is already there is left alone; a deleted one is not recreated until the next version.
+  const auto put = [&d](const QString &name, const QByteArray &data) {
+    const QString path = d.filePath(name);
+    if (QFileInfo::exists(path)) {
+      return;
+    }
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+      f.write(data);
+    }
+  };
+  if (done < 2) {
+    put(QStringLiteral("Nothing.ebtheme"), exampleTheme().toUtf8());
   }
-  QFile f(path);
-  if (f.open(QIODevice::WriteOnly | QIODevice::Text)) {
-    f.write(exampleTheme().toUtf8());
+  if (done < 3) {
+    QFile aero(QStringLiteral(":/themes/AeroGlass.ebtheme"));
+    if (aero.open(QIODevice::ReadOnly)) {
+      put(QStringLiteral("AeroGlass.ebtheme"), aero.readAll());
+    }
   }
 }
 

@@ -1,5 +1,5 @@
-# Aero Glass - a test theme: the glass of Windows Vista / 7 with the transparency of a modern "liquid glass".
-# The window is translucent. What is behind it is blurred by the compositor (Mango: blur=1, see docs/THEMES.md).
+# Aero Glass - the glass of Windows Vista / 7 with the transparency of a modern "liquid glass".
+# What is behind the window is blurred by the compositor (see docs/GLASS.md for the compositor rules).
 # Colors may have an alpha channel: #AARRGGBB.
 
 [meta]
