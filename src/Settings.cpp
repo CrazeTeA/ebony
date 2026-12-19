@@ -154,7 +154,7 @@ const QList<Option> &all() {
              {QStringLiteral("ask"), QStringLiteral("keepboth")}, {QObject::tr("Ask"), QObject::tr("Keep both")}),
       // ---- Keyboard ----
       flag(QStringLiteral("vimMode"), P("keyboard"), QObject::tr("Vim"), QObject::tr("Vim mode"),
-           QObject::tr("h j k l, gg, G, yy, dd, p, v, Space and counts like 5j. Press ? in the list for help."), false),
+           QObject::tr("h j k l, gg, G, yy, dd, p, v, q (quit), Space and counts like 5j."), false),
   };
   return list;
 }

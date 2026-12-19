@@ -235,7 +235,6 @@ private:
   int vimCount_ = 0;   // the number typed before a command: 5j, 3dd, 12G
   QChar vimPending_;   // the first key of a two-key command: g, y, d
   void vimStatus();
-  void showVimHelp();
   bool visualMode_ = false; // v: the selection is the range from the anchor
   QPersistentModelIndex visualAnchor_;
 

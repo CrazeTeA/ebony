@@ -1438,27 +1438,6 @@ void FileSystemPane::vimStatus() {
   emit vimStateChanged(s);
 }
 
-void FileSystemPane::showVimHelp() {
-  QMessageBox box(this);
-  box.setWindowTitle(tr("Vim keys"));
-  box.setTextFormat(Qt::RichText);
-  box.setText(tr("<table cellspacing='6'>"
-                 "<tr><td><b>j / k</b></td><td>down / up (5j: five rows)</td></tr>"
-                 "<tr><td><b>h, l</b></td><td>parent folder / open</td></tr>"
-                 "<tr><td><b>gg, G</b></td><td>first / last (12G: row 12)</td></tr>"
-                 "<tr><td><b>Space</b></td><td>mark and go down</td></tr>"
-                 "<tr><td><b>v</b></td><td>visual range</td></tr>"
-                 "<tr><td><b>yy, 3yy</b></td><td>copy</td></tr>"
-                 "<tr><td><b>dd, 3dd</b></td><td>cut</td></tr>"
-                 "<tr><td><b>p</b></td><td>paste here</td></tr>"
-                 "<tr><td><b>Esc</b></td><td>cancel / clear marks</td></tr>"
-                 "<tr><td><b>/</b></td><td>search</td></tr>"
-                 "<tr><td><b>Del</b></td><td>move to trash</td></tr>"
-                 "<tr><td><b>Ctrl+Home</b></td><td>vim mode on / off</td></tr>"
-                 "</table>"));
-  box.exec();
-}
-
 void FileSystemPane::setActive(bool on) {
   if (property("active").toBool() == on) {
     return;
@@ -2124,10 +2103,6 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     } else {
       jump(true);
     }
-    return true;
-  }
-  if (vimMode_ && ke->text() == QLatin1String("?")) {
-    showVimHelp();
     return true;
   }
   if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_A) { // invert the selection
