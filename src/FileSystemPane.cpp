@@ -2228,6 +2228,10 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   }
 
   switch (key) {
+  case Qt::Key_Q: // vim: q closes the program
+    if (!vimMode_) return false;
+    window()->close();
+    return true;
   case Qt::Key_Slash:
     startSearch();
     return true;
