@@ -58,6 +58,7 @@ private:
   void applyLayoutBase(); // the usual layout; applyLayout() adds the zen mode on top of it
   void applyZen();
   void setZen(bool on);
+  void setZenNow(bool on);
   void zenPoll();
   void zenFlash();
   void placeZenSidebar();
@@ -65,6 +66,8 @@ private:
   void zenSideFrame();
   void zenGo(int part, bool on);
   void zenApply();
+  void zenSetGap(int w);
+  void zenEndTrans();
   void toggleDual();
   void rebuildSidebar();
   void registerBookmarks();
@@ -153,6 +156,9 @@ private:
 
   // Zen mode: only the file list; the sidebar, tabs, status bar and preview appear at the edges of the window.
   bool zen_ = false;
+  bool zenTrans_ = false;      // the panels slide in or out: the list follows them
+  QWidget *zenGap_ = nullptr;  // keeps the room of the sidebar in the layout while it slides
+  bool zenLeaving_ = false; // the panels are sliding back before the mode is left
   QTimer *zenTimer_ = nullptr;
   QWidget *sidebarHome_ = nullptr; // the widget whose layout holds the sidebar while it does not float
   int zenSideW_ = 220;

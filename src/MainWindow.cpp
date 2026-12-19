@@ -1593,13 +1593,41 @@ void MainWindow::setZen(bool on) {
   if (zen_ == on) {
     return;
   }
+  if (on || !isVisible() || !mango::anim::zen()) {
+    setZenNow(on);
+    return;
+  }
+  if (zenLeaving_) {
+    return;
+  }
+  // Switching off: the panels slide back to their places first, then the mode is left.
+  zenLeaving_ = true;
+  zenTrans_ = true;
+  zenShown_[0] = zenShown_[1] = true;
+  applyZen();
+  QTimer::singleShot(mango::anim::scaled(260) + 40, this, [this] {
+    if (zen_ && zenLeaving_) {
+      setZenNow(false);
+    }
+  });
+}
+
+void MainWindow::setZenNow(bool on) {
   zen_ = on;
+  zenLeaving_ = false;
+  zenTrans_ = false;
   for (QVariantAnimation *a : zenAnim_) {
     if (a != nullptr) {
       a->stop();
     }
   }
-  zenT_[0] = zenT_[1] = 0.0;
+  // Switching the mode on: the panels start where they are and slide out of the way.
+  const bool animateIn = on && isVisible() && mango::anim::zen();
+  zenT_[0] = zenT_[1] = animateIn ? 1.0 : 0.0;
+  zenTrans_ = animateIn;
+  if (animateIn) {
+    QTimer::singleShot(mango::anim::scaled(200) + 40, this, [this] { zenEndTrans(); });
+  }
   if (on) {
     if (sidebar_->width() > 40) {
       zenSideW_ = sidebar_->width();
@@ -1627,6 +1655,7 @@ void MainWindow::setZen(bool on) {
     if (zenTimer_ != nullptr) {
       zenTimer_->stop();
     }
+    zenSetGap(0);
     for (TabbedPane *a : {areaL_, areaR_}) {
       a->setBarHidden(false);
     }
@@ -1724,14 +1753,55 @@ void MainWindow::zenApply() {
     a->setBarReveal(zenT_[1]);
   }
   for (FileSystemPane *p : allPanes()) {
-    p->setAddressFloating(true); // the path bar floats over the list: nothing is laid out again while it moves
+    p->setAddressFloating(!zenTrans_); // it floats over the list; during the slide it takes room, so the list follows
     p->setAddressReveal(zenT_[1]);
   }
+  zenSetGap(zenTrans_ && userSidebar_ ? qRound(zenSideW_ * zenT_[0]) : 0);
   zenSideFrame();
+}
+
+// While the panels slide, the sidebar leaves a gap of its width in the layout: the list grows and shrinks with it.
+void MainWindow::zenSetGap(int w) {
+  auto *box = sidebarHome_ != nullptr ? qobject_cast<QBoxLayout *>(sidebarHome_->layout()) : nullptr;
+  if (box == nullptr) {
+    return;
+  }
+  if (w <= 0) {
+    if (zenGap_ != nullptr && box->indexOf(zenGap_) >= 0) {
+      box->removeWidget(zenGap_);
+      zenGap_->hide();
+    }
+    return;
+  }
+  if (zenGap_ == nullptr) {
+    zenGap_ = new QWidget(sidebarHome_);
+    zenGap_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    zenGap_->setStyleSheet(QStringLiteral("background:transparent;"));
+  }
+  if (box->indexOf(zenGap_) < 0) {
+    box->insertWidget(0, zenGap_);
+  }
+  zenGap_->setFixedWidth(w);
+  zenGap_->show();
+}
+
+// The slide into the zen mode is over: from now on the panels float over the list.
+void MainWindow::zenEndTrans() {
+  if (!zenTrans_ || !zen_ || zenLeaving_) {
+    return;
+  }
+  zenTrans_ = false;
+  zenApply();
 }
 
 QRect MainWindow::zenSideRect(double t) const {
   const QRect home = sidebarHome_ != nullptr ? sidebarHome_->geometry() : QRect(8, 8, zenSideW_, height() - 16);
+  if (zenTrans_ && sidebarHome_ != nullptr) {
+    // While the panels slide, the list moves: the sidebar keeps the place it has in the normal layout.
+    const QRect cr = sidebarHome_->contentsRect();
+    const QPoint tl = sidebarHome_->mapTo(centralWidget(), cr.topLeft());
+    return QRect(tl.x() - qRound((1.0 - t) * (zenSideW_ + 12)), tl.y(), zenSideW_, cr.height());
+  }
   int top = home.top();
   if (active_ != nullptr) {
     top = std::max(top, active_->mapTo(centralWidget(), QPoint(0, active_->topInset())).y());
@@ -1776,7 +1846,13 @@ void MainWindow::zenSideFrame() {
   if (!zenSlide_->isVisible()) { // the movement begins: take the picture of the sidebar as it looks when it is out
     const QRect full = zenSideRect(1.0);
     sidebar_->setGeometry(full);
-    zenSlide_->setPixmap(sidebar_->grab());
+    // render() without the window background: grab() would paint the parents under the sidebar, with square corners
+    const qreal dpr = sidebar_->devicePixelRatioF();
+    QPixmap pic(full.size() * dpr);
+    pic.setDevicePixelRatio(dpr);
+    pic.fill(Qt::transparent);
+    sidebar_->render(&pic, QPoint(), QRegion(), QWidget::DrawChildren);
+    zenSlide_->setPixmap(pic);
     zenSlide_->resize(full.size());
   }
   sidebar_->hide();
@@ -1799,7 +1875,7 @@ void MainWindow::zenFlash() {
 // Called every 60 ms in the zen mode: which edge of the window is the mouse at. A part appears after a short
 // stay at its edge and goes away a little after the mouse has left it.
 void MainWindow::zenPoll() {
-  if (!zen_ || !isVisible() || QApplication::activePopupWidget() != nullptr) {
+  if (!zen_ || zenLeaving_ || zenTrans_ || !isVisible() || QApplication::activePopupWidget() != nullptr) {
     return; // a menu is open: everything stays as it is
   }
   // A path is being typed (Ctrl+L): the address bar is wanted at once and must not go away under the cursor.

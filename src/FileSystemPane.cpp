@@ -2583,6 +2583,9 @@ void FileSystemPane::setAddressFloating(bool on) {
     }
     crumbs_->show();
     branch_->show();
+    crumbs_->setFixedHeight(qRound((mango::theme::metrics::rowHeight + 4) * addressReveal_));
+    crumbs_->setVisible(addressReveal_ > 0.0);
+    branch_->setVisible(addressReveal_ > 0.0);
   }
 }
 
