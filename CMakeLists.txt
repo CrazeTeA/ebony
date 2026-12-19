@@ -72,11 +72,8 @@ else()
   message(STATUS "Background blur: Qt6 WaylandClient or pkg-config not found, disabled")
 endif()
 
-if(TARGET Qt6::Pdf)
-  target_link_libraries(ebony PRIVATE Qt6::Pdf)
-  # Translations: translations/ebony_<lang>.ts -> .qm, embedded into the program under :/i18n (src/Language.cpp)
-  # qt_add_translations() breaks on a project path with a space ("C++ Projects/..."), so lrelease is called
-# directly: translations/ebony_<lang>.ts -> <build>/i18n/ebony_<lang>.qm -> embedded into the program as :/i18n/.
+# Translations: translations/ebony_<lang>.ts -> <build>/i18n/ebony_<lang>.qm -> embedded as :/i18n/ (src/Language.cpp).
+# qt_add_translations() breaks on a project path with a space ("C++ Projects/..."), so lrelease is called directly.
 set(EBONY_QM_FILES "")
 foreach(lang ru uk de)
   set(ts "${CMAKE_CURRENT_SOURCE_DIR}/translations/ebony_${lang}.ts")
@@ -94,6 +91,9 @@ qt_add_resources(ebony translations
         PREFIX "/i18n"
         BASE "${CMAKE_CURRENT_BINARY_DIR}/i18n"
         FILES ${EBONY_QM_FILES})
+
+if(TARGET Qt6::Pdf)
+  target_link_libraries(ebony PRIVATE Qt6::Pdf)
   # The macro keeps its old name: it is used in PreviewPanel.cpp
   target_compile_definitions(ebony PRIVATE MANGO_HAS_PDF)
   message(STATUS "Qt6 Pdf: found, PDF preview enabled")
