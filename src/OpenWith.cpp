@@ -187,6 +187,41 @@ QList<App> appsForMime(const QString &mime) {
   return out;
 }
 
+App defaultFor(const QString &mime) {
+  Index &idx = index();
+  QStringList mimes{mime};
+  const QMimeType mt = QMimeDatabase().mimeTypeForName(mime);
+  if (mt.isValid()) {
+    mimes = QStringList{mt.name()};
+    mimes += mt.aliases();
+    mimes += mt.allAncestors();
+  }
+  QSet<QString> removed;
+  for (const QString &m : mimes) {
+    for (const QString &id : idx.removed.value(m)) {
+      removed.insert(id);
+    }
+  }
+  for (const QString &m : mimes) {
+    for (const QString &id : idx.defaults.value(m)) {
+      if (removed.contains(id)) {
+        continue;
+      }
+      const App &app = loadApp(idx, id);
+      if (!app.id.isEmpty()) {
+        return app;
+      }
+    }
+  }
+  return App{};
+}
+
+bool setDefault(const QString &mime, const QString &appId) {
+  const bool ok = QProcess::execute(QStringLiteral("xdg-mime"), {QStringLiteral("default"), appId, mime}) == 0;
+  index().age.invalidate(); // the next lookup reads mimeapps.list again
+  return ok;
+}
+
 bool launch(const App &app, const QStringList &paths) {
   QStringList parts = QProcess::splitCommand(app.exec);
   if (parts.isEmpty() || paths.isEmpty()) {

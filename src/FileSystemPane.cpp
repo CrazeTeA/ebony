@@ -1349,6 +1349,15 @@ void FileSystemPane::openIndex(const QModelIndex &i) {
   }
 }
 
+// A file opens in the application chosen for its type; the system (and its portal) is asked only when none is.
+static void openInDefaultApp(const QString &path) {
+  const mango::apps::App app = mango::apps::defaultFor(QMimeDatabase().mimeTypeForFile(path).name());
+  if (!app.id.isEmpty() && mango::apps::launch(app, QStringList{path})) {
+    return;
+  }
+  QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
 // A folder is entered. An archive is opened like a folder (a temporary extracted copy); "Open with" and the
 // "Archive" menu still open it in another program. Anything else goes to the default application.
 void FileSystemPane::activatePath(const QString &path, bool isDir) {
@@ -1361,9 +1370,9 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
   } else if (mango::archive::isArchive(path) &&
              QSettings().value(QStringLiteral("archives/openInside"), true).toBool()) {
     setPath(path); // the archive opens as a folder
-             } else {
-               QDesktopServices::openUrl(QUrl::fromLocalFile(path));
-             }
+  } else {
+    openInDefaultApp(path);
+  }
 }
 
 void FileSystemPane::setCompact(bool on) {
@@ -1743,7 +1752,7 @@ void FileSystemPane::openResult(const QModelIndex &idx, bool reveal) {
   const QString path = idx.data(ResultModel::PathRole).toString();
   const bool isDir = idx.data(ResultModel::IsDirRole).toBool();
   if (!reveal && !isDir) {
-    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+    openInDefaultApp(path);
     return;
   }
   closeSearch(false);
@@ -1843,7 +1852,12 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
       }
       const QIcon icon = app.icon.startsWith(QLatin1Char('/')) ? QIcon(app.icon) : QIcon::fromTheme(app.icon);
       QAction *a = ow->addAction(icon, app.name);
-      connect(a, &QAction::triggered, this, [app, sel] { mango::apps::launch(app, sel); });
+      connect(a, &QAction::triggered, this, [this, app, sel, mime] {
+        const bool noDefault = mango::apps::defaultFor(mime).id.isEmpty();
+        if (mango::apps::launch(app, sel) && noDefault && mango::apps::setDefault(mime, app.id)) {
+          emit message(tr("%1 is now the default for this type").arg(app.name));
+        }
+      });
     }
     if (!apps.isEmpty()) {
       ow->addSeparator();
