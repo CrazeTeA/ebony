@@ -92,7 +92,7 @@ class Controller : public QObject {
       surface_ = nullptr;
       return;
     }
-    const QSize size = window_->size();
+    const QSize size = window_->frameSize();
     if (surface == surface_ && size == size_) return;
     if (surface != surface_) {
       effect_ = std::make_unique<Effect>(manager_->get_background_effect(surface));
