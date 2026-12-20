@@ -74,7 +74,7 @@ QHeaderView::section {
   background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,170), stop:1 rgba(214,230,248,150));
   border:0; border-right:1px solid rgba(60,110,165,60); border-bottom:1px solid rgba(60,110,165,90); padding:4px 6px;
 }
-QStatusBar { background:rgba(255,255,255,70); color:@text; border-top:1px solid rgba(255,255,255,200); }
+QStatusBar { background:qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255,255,255,170), stop:1 rgba(214,230,248,150)); color:@text; border-top:1px solid rgba(255,255,255,200); }
 
 /* Buttons: the glossy Aero button */
 QPushButton {
