@@ -173,6 +173,12 @@ and are compiled into the program at build time.
 Open a `.ts` file in Qt Linguist or edit it by hand. To add a language, create `translations/ebony_<code>.ts` with `lupdate`,
 list it in `CMakeLists.txt` and add the language to the "Interface language" option in `src/Settings.cpp`.
 
+## License
+
+Ebony is free software: you can redistribute it and modify it under the terms of the
+GNU General Public License, version 3 or (at your option) any later version.
+See [LICENSE](LICENSE).
+
 ## Contributing
 
 Issues and pull requests are welcome. Please describe what you changed and how you checked it.
