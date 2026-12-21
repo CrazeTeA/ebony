@@ -6,3 +6,6 @@ compile_commands.json
 CMakeLists.txt.user
 *.user
 *.log
+
+build-appimage/
+*.AppImage

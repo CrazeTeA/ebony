@@ -1,0 +1,73 @@
+name: AppImage
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Qt for the AppImage. The build base is Ubuntu 22.04 (glibc 2.35), but Qt comes from aqtinstall.
+  QT_VERSION: "6.8.3"
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: System packages
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential pkg-config git curl wget file xz-utils ca-certificates python3-pip \
+            libgl1-mesa-dev libegl1-mesa-dev libglu1-mesa-dev libvulkan-dev libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libwayland-egl-backend-dev libdbus-1-3 libglib2.0-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 \
+            libxcb-xkb1 libxcb-xinerama0 libx11-xcb1
+
+      - uses: actions/checkout@v4
+
+      - name: Newer CMake, Ninja and aqtinstall
+        run: pip3 install --upgrade cmake ninja aqtinstall
+
+      - name: Qt
+        run: |
+          aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -m qtpdf qtimageformats --outputdir /opt/Qt
+          QT_DIR="/opt/Qt/$QT_VERSION/gcc_64"
+          echo "QT_DIR=$QT_DIR" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$QT_DIR" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$QT_DIR/lib" >> "$GITHUB_ENV"
+          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+          ls "$QT_DIR/lib" | grep -E 'Qt6(WaylandClient|Pdf)' || { echo "Qt Wayland client or Qt PDF is missing"; exit 1; }
+
+      - name: Protocol of the background blur
+        run: |
+          # Ubuntu 22.04 has an old wayland-protocols: take only the one file Ebony needs.
+          D=/opt/wp/share/wayland-protocols/staging/ext-background-effect
+          mkdir -p "$D" /opt/wp/share/pkgconfig
+          curl -fsSL https://gitlab.freedesktop.org/wayland/wayland-protocols/-/raw/main/staging/ext-background-effect/ext-background-effect-v1.xml -o "$D/ext-background-effect-v1.xml"
+          printf 'pkgdatadir=/opt/wp/share/wayland-protocols\nName: wayland-protocols\nDescription: only ext-background-effect\nVersion: 99\n' > /opt/wp/share/pkgconfig/wayland-protocols.pc
+          echo "PKG_CONFIG_PATH=/opt/wp/share/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Build the AppImage
+        run: scripts/build-appimage.sh
+
+      - name: Check the result
+        run: |
+          grep -E "Background blur|Qt6 Pdf" build-appimage/build/CMakeCache.txt || true
+          objdump -T build-appimage/AppDir/usr/bin/ebony | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          QT_QPA_PLATFORM=offscreen ./Ebony-*-x86_64.AppImage --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ebony-AppImage
+          path: Ebony-*-x86_64.AppImage
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Ebony-*-x86_64.AppImage
