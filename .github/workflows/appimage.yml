@@ -59,9 +59,10 @@ jobs:
         run: |
           grep -E "Background blur|Qt6 Pdf" build-appimage/build/CMakeCache.txt || true
           objdump -T build-appimage/AppDir/usr/bin/ebony | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
-          QT_QPA_PLATFORM=offscreen ./Ebony-*-x86_64.AppImage --version
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen ./Ebony-*-x86_64.AppImage --version
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: Ebony-AppImage
           path: Ebony-*-x86_64.AppImage
