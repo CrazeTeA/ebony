@@ -30,7 +30,7 @@ DESTDIR="$APPDIR" cmake --install "$WORK/build"
 # the name of the Wayland plugin depends on the Qt version (libqwayland.so since Qt 6.10)
 WL_PLUGINS="$(cd "$QT_PLUGINS/platforms" && ls libqwayland*.so | paste -sd";")"
 [[ -n "$WL_PLUGINS" ]] || { echo "No Qt Wayland platform plugin found in $QT_PLUGINS/platforms" >&2; exit 1; }
-export EXTRA_PLATFORM_PLUGINS="$WL_PLUGINS"
+export EXTRA_PLATFORM_PLUGINS="$WL_PLUGINS;libqoffscreen.so"
 
 # Only the plugins that Qt itself ships: the KDE image plugins (kimg_*) of this system need libraries
 # that are not always installed and would make the AppImage huge.
