@@ -71,6 +71,16 @@ scripts/install.sh --default
 
 The script prints the previous default, so you can go back with `xdg-mime default <previous>.desktop inode/directory`.
 
+### Arch Linux
+
+```bash
+git clone https://github.com/CrazeTeA/ebony.git
+cd ebony/packaging/arch
+makepkg -si
+```
+
+This builds a package from the latest release and installs it into `/usr`.
+
 ### Build by hand
 
 ```bash

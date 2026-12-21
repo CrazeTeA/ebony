@@ -1,0 +1,29 @@
+# Maintainer: CrazeTeA <ArcanaLink@proton.me>
+pkgname=ebony
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Keyboard-first file manager for Linux written in C++20 with Qt 6'
+arch=(x86_64)
+url='https://github.com/CrazeTeA/ebony'
+license=(GPL-3.0-or-later)
+depends=(qt6-base qt6-wayland qt6-webengine hicolor-icon-theme)
+makedepends=(cmake ninja qt6-tools wayland-protocols)
+optdepends=('git: git marks in the file list'
+            'bubblewrap: sandbox for plugins'
+            'perl-image-exiftool: keep photo metadata when converting images'
+            'zip: zip archives'
+            'p7zip: 7z archives')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -S "$pkgname-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$pkgname-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
