@@ -1,0 +1,27 @@
+# Changelog
+
+## 1.0.0 - 2026-12-21
+
+First stable release.
+
+### Added
+- File chooser for other programs: an `xdg-desktop-portal` backend (OpenFile, SaveFile, SaveFiles) and `scripts/file-chooser.sh on|off`.
+- `org.freedesktop.FileManager1` D-Bus service ("show in folder" from other applications).
+- Vim mode (off by default, `Ctrl+Home`): counts, `gg`/`G`, `yy`, `dd`, `p`, marks and visual selection.
+- Settings card with keyboard navigation, shortcut editor, font and icon pickers, interface language (English, Russian, Ukrainian, German).
+- Plugin services and events (sandboxed with bubblewrap, JSON-lines protocol), see `docs/PLUGINS.md`.
+- Image converter ("Convert to...") as a job of the operation queue; keeps EXIF with `exiftool`.
+- Thumbnails of pictures in the icon view; icon size and list column options; icon styles Mono and Dots; system icon themes.
+- Themes: theme cards with preview and author, Nothing and Aero Glass example themes (created in `~/.config/ebony/themes` on the first launch).
+- Native background blur through `ext-background-effect-v1` and a translucent window for glass themes.
+- Zen mode (`Ctrl+.`) with sliding panels and an option to turn the animation off.
+- Sort order remembered per folder; mouse Back / Forward buttons; animated cards, banner and command palette.
+- Context menu on the path bar: open a folder of the path in a new tab or in the other pane.
+- Files open in the registered default application; the choice made in "Open with" is remembered.
+
+### Changed
+- D-Bus service files get the install path from CMake, so the same sources install into `~/.local` or `/usr`.
+
+### Known issues
+- Background blur needs a compositor that supports `ext-background-effect-v1`; it has not been confirmed on every compositor (Niri).
+- The build uses private Qt headers (blur), so the program must be rebuilt after a Qt update.
