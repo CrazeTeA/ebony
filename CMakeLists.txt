@@ -118,9 +118,11 @@ include(GNUInstallDirs)
 install(TARGETS ebony RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES data/ebony.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES data/ebony.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
-install(FILES data/org.freedesktop.FileManager1.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
+configure_file(data/org.freedesktop.FileManager1.service.in ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.FileManager1.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.FileManager1.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES data/ebony.portal DESTINATION ${CMAKE_INSTALL_DATADIR}/xdg-desktop-portal/portals)
-install(FILES data/org.freedesktop.impl.portal.desktop.ebony.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
+configure_file(data/org.freedesktop.impl.portal.desktop.ebony.service.in ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.impl.portal.desktop.ebony.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.freedesktop.impl.portal.desktop.ebony.service DESTINATION ${CMAKE_INSTALL_DATADIR}/dbus-1/services)
 install(FILES docs/THEMES.md docs/PLUGINS.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 # Search engine benchmark: cmake --build build-release --target searchbench

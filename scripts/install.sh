@@ -11,10 +11,6 @@ cmake --build build-release --target install
 # The launcher may not have ~/.local/bin in its PATH: the shortcut points to the binary directly.
 DESKTOP="$PREFIX/share/applications/ebony.desktop"
 sed -i "s|^Exec=ebony|Exec=$PREFIX/bin/ebony|" "$DESKTOP"
-SERVICE="$PREFIX/share/dbus-1/services/org.freedesktop.FileManager1.service"
-sed -i "s|^Exec=.*|Exec=$PREFIX/bin/ebony|" "$SERVICE"
-CHOOSER="$PREFIX/share/dbus-1/services/org.freedesktop.impl.portal.desktop.ebony.service"
-sed -i "s|^Exec=.*|Exec=$PREFIX/bin/ebony --portal-backend|" "$CHOOSER"
 update-desktop-database "$PREFIX/share/applications" 2>/dev/null || true
 echo "Ebony installed: $PREFIX/bin/ebony"
 
