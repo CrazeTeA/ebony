@@ -1,6 +1,9 @@
 #include "BreadcrumbBar.hpp"
 #include "Theme.hpp"
 #include <QAbstractItemView>
+#include <QAction>
+#include <QCoreApplication>
+#include <QMenu>
 #include <QCompleter>
 #include <QDir>
 #include <QFileInfo>
@@ -315,12 +318,26 @@ void BreadcrumbBar::leaveEvent(QEvent *) {
   update();
 }
 
+void BreadcrumbBar::showSegmentMenu(const QString &path, const QPoint &global) {
+  QMenu menu(this);
+  QAction *tab = menu.addAction(QCoreApplication::translate("FileSystemPane", "Open in new tab"));
+  QAction *pane = menu.addAction(QCoreApplication::translate("FileSystemPane", "Open in other pane"));
+  const QAction *chosen = menu.exec(global);
+  if (chosen == tab) {
+    emit openInNewTabRequested(path);
+  } else if (chosen == pane) {
+    emit openInOtherPaneRequested(path);
+  }
+}
+
 void BreadcrumbBar::mousePressEvent(QMouseEvent *e) {
   const int h = hitTest(e->position().toPoint());
   if (e->button() == Qt::LeftButton && h >= 0) {
     emit pathActivated(segs_[h].path);
+  } else if (e->button() == Qt::RightButton && h >= 0) {
+    showSegmentMenu(segs_[h].path, e->globalPosition().toPoint());
   } else {
-    beginEdit(false); // клик по пустому месту или правая кнопка: путь не выделяется
+    beginEdit(false); // click on empty space or right button on empty space: the path is not selected
   }
 }
 

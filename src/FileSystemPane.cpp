@@ -824,6 +824,8 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   connect(archive_, &ArchiveView::focused, this, [this] { emit activated(this); });
 
   crumbs_ = new BreadcrumbBar;
+  connect(crumbs_, &BreadcrumbBar::openInNewTabRequested, this, &FileSystemPane::openInNewTabRequested);
+  connect(crumbs_, &BreadcrumbBar::openInOtherPaneRequested, this, &FileSystemPane::openInOtherPaneRequested);
   connect(crumbs_, &BreadcrumbBar::pathActivated, this, &FileSystemPane::setPath);
   connect(crumbs_, &BreadcrumbBar::editFinished, this, &FileSystemPane::focusView);
   branch_ = new QLabel;

@@ -18,6 +18,8 @@ public:
 signals:
   void pathActivated(const QString &absPath);
   void editFinished(); // ввод закончен: вернуть фокус в список
+  void openInNewTabRequested(const QString &absPath);   // right click on a folder of the path
+  void openInOtherPaneRequested(const QString &absPath);
 
 protected:
   void paintEvent(QPaintEvent *) override;
@@ -33,6 +35,7 @@ private:
     QRect rect;
   };
   void ensureCompleter();
+  void showSegmentMenu(const QString &path, const QPoint &global);
   void beginEdit(bool selectAll); // a click puts the cursor at the end, Ctrl+L selects the whole path
   void relayout();
   int hitTest(const QPoint &) const;
