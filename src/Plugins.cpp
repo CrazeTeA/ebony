@@ -1,5 +1,7 @@
 #include "Plugins.hpp"
 #include "CommandPalette.hpp"
+#include "Anim.hpp"
+#include "CloseButton.hpp"
 #include "FileSystemPane.hpp"
 #include "PluginService.hpp"
 #include "Theme.hpp"
@@ -15,6 +17,12 @@
 #include <QMap>
 #include <QMenu>
 #include <QMessageBox>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
+#include <functional>
 #include <QPainter>
 #include <QProcess>
 #include <QRegularExpression>
@@ -32,6 +40,109 @@ using mango::plugins::Command;
 using mango::plugins::Context;
 using mango::plugins::Corner;
 using mango::plugins::Manifest;
+
+namespace {
+// A card over the window, like the other cards (settings, password): the theme and the blur work for it.
+class PermissionCard : public QFrame {
+ public:
+  PermissionCard(QWidget *host, const QString &title, const QString &html, const QString &acceptLabel,
+                 const QString &cancelLabel, std::function<void()> onAccept)
+      : QFrame(host), host_(host), onAccept_(std::move(onAccept)) {
+    setObjectName(QStringLiteral("Overlay"));
+    setProperty("permissionCard", true);
+    setFocusPolicy(Qt::StrongFocus);
+    setFixedWidth(std::clamp(host->width() / 2, 380, 560));
+
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 12, 10, 14);
+    root->setSpacing(10);
+
+    auto *header = new QHBoxLayout;
+    auto *titleLabel = new QLabel(title);
+    QFont f = titleLabel->font();
+    f.setBold(true);
+    titleLabel->setFont(f);
+    auto *closeBtn = new CloseButton;
+    closeBtn->setFixedSize(24, 24);
+    closeBtn->setFocusPolicy(Qt::NoFocus);
+    connect(closeBtn, &QAbstractButton::clicked, this, [this] { dismiss(); });
+    header->addWidget(titleLabel, 1);
+    header->addWidget(closeBtn, 0, Qt::AlignTop);
+    root->addLayout(header);
+
+    auto *body = new QLabel(html);
+    body->setTextFormat(Qt::RichText);
+    body->setWordWrap(true);
+    body->setContentsMargins(0, 0, 6, 0);
+    root->addWidget(body);
+
+    auto *buttons = new QHBoxLayout;
+    buttons->addStretch(1);
+    auto *cancel = new QPushButton(cancelLabel);
+    cancel->setFocusPolicy(Qt::NoFocus);
+    auto *ok = new QPushButton(acceptLabel);
+    ok->setObjectName(QStringLiteral("BannerAccept"));
+    ok->setFocusPolicy(Qt::NoFocus);
+    connect(cancel, &QPushButton::clicked, this, [this] { dismiss(); });
+    connect(ok, &QPushButton::clicked, this, [this] { accept(); });
+    buttons->addWidget(cancel);
+    buttons->addWidget(ok);
+    root->addLayout(buttons);
+
+    host_->installEventFilter(this);
+    layout()->activate();
+    adjustSize();
+    reposition();
+    show();
+    raise();
+    mango::anim::appear(this);
+    setFocus();
+  }
+
+ protected:
+  void keyPressEvent(QKeyEvent *e) override {
+    if (e->key() == Qt::Key_Escape) {
+      dismiss();
+      return;
+    }
+    QFrame::keyPressEvent(e); // Enter does not approve anything: permissions are approved with the button
+  }
+
+  bool eventFilter(QObject *o, QEvent *e) override {
+    if (o == host_ && e->type() == QEvent::Resize) {
+      reposition();
+    }
+    return QFrame::eventFilter(o, e);
+  }
+
+ private:
+  void accept() {
+    auto fn = std::move(onAccept_);
+    dismiss();
+    if (fn) {
+      fn();
+    }
+  }
+
+  void dismiss() {
+    if (property("dismissing").toBool()) {
+      return; // the card is already fading out
+    }
+    setProperty("dismissing", true);
+    mango::anim::disappear(this, [this] {
+      hide();
+      deleteLater();
+    });
+  }
+
+  void reposition() {
+    move(std::max(8, (host_->width() - width()) / 2), std::max(8, (host_->height() - height()) / 3));
+  }
+
+  QWidget *host_;
+  std::function<void()> onAccept_;
+};
+} // namespace
 
 namespace mango::plugins {
 namespace {
@@ -581,7 +692,8 @@ void PluginManager::setEnabled(const QString &id, bool on) {
   }
 }
 
-bool PluginManager::confirmPermissions(const Manifest &m) {
+// The permissions are asked in a card inside the window; the plugin is approved and enabled by its button.
+void PluginManager::confirmPermissions(const Manifest &m) {
   const auto readText = [&m]() {
     if (m.fsRead == QLatin1String("selection")) {
       return tr("the selected items");
@@ -625,14 +737,19 @@ bool PluginManager::confirmPermissions(const Manifest &m) {
   } else {
     text += tr("The commands run in a sandbox (bubblewrap) with only this access.");
   }
-  QMessageBox box(QMessageBox::Question, tr("Enable plugin"), text, QMessageBox::Yes | QMessageBox::No, host_);
-  box.setTextFormat(Qt::RichText);
-  box.setDefaultButton(QMessageBox::No);
-  if (box.exec() != QMessageBox::Yes) {
-    return false;
+
+  const QObjectList kids = host_->children(); // one card at a time
+  for (QObject *c : kids) {
+    if (c->property("permissionCard").toBool()) {
+      delete c;
+    }
   }
-  QSettings().setValue(QStringLiteral("plugins/approved/") + m.id, m.signature());
-  return true;
+  const QString id = m.id;
+  const QString signature = m.signature();
+  new PermissionCard(host_, tr("Enable plugin"), text, tr("Enable"), tr("Cancel (Esc)"), [this, id, signature] {
+    QSettings().setValue(QStringLiteral("plugins/approved/") + id, signature);
+    setEnabled(id, true);
+  });
 }
 
 void PluginManager::requestToggle(const QString &id) {
@@ -644,8 +761,10 @@ void PluginManager::requestToggle(const QString &id) {
       emit message(tr("Plugin cannot be used: %1").arg(m.error), 9000);
     } else if (isEnabled(id)) {
       setEnabled(id, false);
-    } else if (m.type != QLatin1String("action") || confirmPermissions(m)) {
+    } else if (m.type != QLatin1String("action")) {
       setEnabled(id, true);
+    } else {
+      confirmPermissions(m);
     }
     return;
   }

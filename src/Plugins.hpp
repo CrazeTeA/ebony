@@ -139,7 +139,7 @@ signals:
 private:
   bool isActive(const mango::plugins::Manifest &m) const;
   void setEnabled(const QString &id, bool on);
-  bool confirmPermissions(const mango::plugins::Manifest &m);
+  void confirmPermissions(const mango::plugins::Manifest &m);
   void ensureExample() const;
   void rebuildOverlays();
   void rebuildShortcuts();

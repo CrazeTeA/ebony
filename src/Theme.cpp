@@ -11,6 +11,8 @@
 #include <QFontDatabase>
 #include <QHash>
 #include <QMainWindow>
+#include <QEvent>
+#include <QMessageBox>
 #include <QPalette>
 #include <QPlainTextEdit>
 #include <QRegularExpression>
@@ -379,6 +381,50 @@ Theme Theme::ivory() {
 
 // ---------- ThemeManager ----------
 
+namespace {
+// A color without transparency: a glass theme has colors with alpha, a window without blur behind it shows them black.
+QColor solidOf(const QColor &c, bool dark) {
+  if (c.alpha() == 255) {
+    return c;
+  }
+  const QColor base = dark ? QColor(0x1B, 0x1F, 0x21) : QColor(0xF4, 0xF4, 0xF4);
+  const double a = c.alphaF();
+  return QColor::fromRgbF(c.redF() * a + base.redF() * (1 - a), c.greenF() * a + base.greenF() * (1 - a),
+                          c.blueF() * a + base.blueF() * (1 - a));
+}
+
+// A message box is a window of its own, with no blur behind it: it gets solid colors of the theme.
+void styleMessageBox(QMessageBox *box) {
+  const bool dark = ThemeManager::instance().current().dark;
+  box->setStyleSheet(
+      QStringLiteral("QMessageBox { background:%1; }"
+                     "QMessageBox QLabel { background:transparent; color:%2; }"
+                     "QMessageBox QPushButton { background:%3; color:%2; border:1px solid %4; border-radius:%5px;"
+                     " padding:5px 14px; }"
+                     "QMessageBox QPushButton:hover { border-color:%6; }")
+          .arg(solidOf(surface, dark).name(), solidOf(text, dark).name(), solidOf(elevated, dark).name(),
+               solidOf(border, dark).name())
+          .arg(metrics::radiusSmall)
+          .arg(solidOf(accent, dark).name()));
+}
+
+class MessageBoxFilter : public QObject {
+ public:
+  using QObject::QObject;
+
+ protected:
+  bool eventFilter(QObject *o, QEvent *e) override {
+    if (e->type() == QEvent::Polish) {
+      auto *box = qobject_cast<QMessageBox *>(o);
+      if (box != nullptr && box->styleSheet().isEmpty()) {
+        styleMessageBox(box);
+      }
+    }
+    return false;
+  }
+};
+} // namespace
+
 ThemeManager &ThemeManager::instance() {
   static ThemeManager m;
   return m;
@@ -457,6 +503,7 @@ int ThemeManager::indexOf(const QString &name) const {
 }
 
 void ThemeManager::init() {
+  qApp->installEventFilter(new MessageBoxFilter(qApp));
   defaultFont_ = QApplication::font(); // системный шрифт: к нему возвращаемся, если у темы нет своего
   ensureExample();
   watcher_ = new QFileSystemWatcher(this);
