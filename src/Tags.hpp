@@ -1,0 +1,21 @@
+#pragma once
+#include <QColor>
+#include <QString>
+#include <QStringList>
+
+// Tags of a file: the extended attribute user.xdg.tags (names separated by commas), the one Dolphin reads too.
+// The color of a tag is not part of the standard: it is kept in the settings of Ebony.
+namespace mango::tags {
+// The tags for painting: kept in memory for a moment, so the GUI thread (a delegate) does not ask the file system
+// for every row on every frame. GUI thread only.
+QStringList read(const QString &path);
+// Straight from the file system. Any thread.
+QStringList readNow(const QString &path);
+// false if the file system has no extended attributes or the file cannot be changed.
+bool write(const QString &path, const QStringList &tags);
+// Trimmed, without commas; empty if the name cannot be used.
+QString cleanName(const QString &name);
+
+QColor color(const QString &tag);
+void setColor(const QString &tag, const QColor &c);
+} // namespace mango::tags

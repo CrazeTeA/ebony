@@ -5,6 +5,7 @@
 #include "SearchEngine.hpp"
 #include "SearchResults.hpp"
 #include "Theme.hpp"
+#include "Tags.hpp"
 #include <QAction>
 #include <QCache>
 #include <QClipboard>
@@ -495,6 +496,18 @@ public:
     if (!thumb) {
       mango::icons::paint(p, kind, icon);
     }
+    const QStringList tagNames = mango::tags::read(idx.data(QFileSystemModel::FilePathRole).toString());
+    if (!tagNames.isEmpty()) {
+      const int d = 9;
+      const int shown = static_cast<int>(std::min<qsizetype>(tagNames.size(), 4));
+      int x = cell.right() - 6 - d;
+      p->setPen(QPen(surface, 1)); // a ring: the dot is seen on any icon
+      for (int i = 0; i < shown; ++i) {
+        p->setBrush(mango::tags::color(tagNames[i]));
+        p->drawEllipse(QRect(x, cell.top() + 6, d, d));
+        x -= d - 2;
+      }
+    }
     const QRect textRect(cell.left() + 3, icon.bottom() + 5, cell.width() - 6, cell.bottom() - icon.bottom() - 5);
     const QFontMetrics fm = p->fontMetrics();
     const int lines = std::max(1, textRect.height() / fm.lineSpacing());
@@ -601,6 +614,18 @@ public:
         const int w = p->fontMetrics().horizontalAdvance(tag);
         p->drawText(QRect(right - w, r.top(), w, r.height()), Qt::AlignVCenter, tag);
         right -= w + 6;
+      }
+      const QStringList tagNames = mango::tags::read(path);
+      if (!tagNames.isEmpty()) {
+        const int d = std::max(8, listIconSide() / 2);
+        const int shown = static_cast<int>(std::min<qsizetype>(tagNames.size(), 4));
+        p->setPen(Qt::NoPen);
+        for (int i = 0; i < shown; ++i) {
+          p->setBrush(mango::tags::color(tagNames[i]));
+          p->drawEllipse(QRect(right - d, r.top() + (r.height() - d) / 2, d, d));
+          right -= d + 4;
+        }
+        right -= 2;
       }
       const int iconSide = listIconSide();
       const QRect icr(r.left() + 8, r.top() + (r.height() - iconSide) / 2, iconSide, iconSide);
