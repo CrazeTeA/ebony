@@ -5,7 +5,7 @@ A keyboard-first file manager for Linux, written in C++20 with Qt 6.
 Ebony is built around a few ideas: everything is reachable from the keyboard (a command palette, optional Vim keys,
 sensible shortcuts), file operations never block the window, and the look is yours to change (themes and plugins).
 
-> Version 1.0.0. The interface is available in English, Russian, Ukrainian and German.
+> Version 1.0.1. The interface is available in English, Russian, Ukrainian and German.
 
 ## Features
 

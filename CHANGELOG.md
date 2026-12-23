@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.1 - 2026-12-23
+
+### Added
+- AppImage for x86_64: built in CI on Ubuntu 22.04 with Qt 6.12.0 (needs glibc 2.35 or newer) and attached to the release.
+
+### Changed
+- The permissions of a plugin are asked in a card inside the window (like the password card), not in a window of its own.
+
+### Fixed
+- Message boxes (plugin dialogs, Vim help) were black on glass themes: they get solid colors of the theme now.
+
 ## 1.0.0 - 2026-12-21
 
 First stable release.
