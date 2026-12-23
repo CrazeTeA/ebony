@@ -81,6 +81,25 @@ makepkg -si
 
 This builds a package from the latest release and installs it into `/usr`.
 
+### AppImage
+
+Download `Ebony-<version>-x86_64.AppImage` from the [Releases](https://github.com/CrazeTeA/ebony/releases) page, make it executable and run it:
+
+```bash
+chmod +x Ebony-*-x86_64.AppImage
+./Ebony-*-x86_64.AppImage
+```
+
+It is built on Ubuntu 22.04 and needs glibc 2.35 or newer. To update, download the new file and replace the old one.
+
+### Updating
+
+Close Ebony first (a running window keeps the D-Bus name), then:
+
+- **Built with `scripts/install.sh`:** `git pull --tags` in the cloned folder, then `scripts/install.sh` again. Your settings in `~/.config/ebony` stay.
+- **Arch Linux package:** `git pull` in the cloned folder, then `cd packaging/arch && makepkg -si`.
+- **AppImage:** download the new file from Releases.
+
 ### Build by hand
 
 ```bash
