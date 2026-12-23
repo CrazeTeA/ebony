@@ -1,4 +1,6 @@
 #pragma once
+#include <functional>
+#include <stop_token>
 #include <QColor>
 #include <QString>
 #include <QStringList>
@@ -22,4 +24,10 @@ void setColor(const QString &tag, const QColor &c);
 // The tags offered in the menus: the ones the user made, or a starter set (Red, Orange, ... Gray).
 QStringList known();
 void addKnown(const QString &tag);
+
+// Walks the tree below `root` (not into dot folders, node_modules or symlinks) and calls `hit` for every item
+// that has the tag. Runs in the calling thread; stops soon after `st` is requested.
+void find(const QString &root, const QString &tag, std::stop_token st,
+          const std::function<void(const QString &path, bool isDir)> &hit,
+          const std::function<void(std::uint64_t scanned)> &tick = {});
 } // namespace mango::tags

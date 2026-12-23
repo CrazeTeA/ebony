@@ -1,3 +1,5 @@
+#include <QElapsedTimer>
+#include <algorithm>
 #include "FileSystemPane.hpp"
 #include "BreadcrumbBar.hpp"
 #include "Icons.hpp"
@@ -1691,9 +1693,74 @@ void FileSystemPane::startSearch() {
   filter_->selectAll();
 }
 
+// The files with a tag: a background walk of the home folder, the partial lists go to the results page.
+void FileSystemPane::showTag(const QString &tag) {
+  closeSearch(false);
+  searchActive_ = true;
+  filter_->setPlaceholderText(tr("Files tagged \"%1\"").arg(tag));
+  filter_->show();
+  stack_->setCurrentIndex(2);
+  resultDelegate_->setQuery(QString());
+  const QString root = QDir::homePath();
+  const int gen = searchGen_;
+  tagThread_ = std::jthread([this, gen, tag, root](std::stop_token st) {
+    std::vector<mango::search::Result> found;
+    QElapsedTimer clock;
+    clock.start();
+    qint64 lastPost = 0;
+    std::uint64_t scanned = 0;
+    const auto snapshot = [&](bool final) {
+      mango::search::Snapshot s;
+      s.top = found;
+      s.scanned = scanned;
+      s.matches = found.size();
+      s.ms = static_cast<double>(clock.elapsed());
+      s.crawlDone = final;
+      s.final = final;
+      return s;
+    };
+    const auto post = [this, gen](mango::search::Snapshot snap) {
+      QMetaObject::invokeMethod(
+          this,
+          [this, gen, snap = std::move(snap)] {
+            if (gen == searchGen_) {
+              applySnapshot(snap);
+            }
+          },
+          Qt::QueuedConnection);
+    };
+    mango::tags::find(root, tag, st, [&](const QString &path, bool isDir) {
+      mango::search::Result r;
+      r.path = path;
+      r.name = path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+      const QString rel = QDir(root).relativeFilePath(path.left(path.lastIndexOf(QLatin1Char('/'))));
+      r.dir = rel == QLatin1String(".") ? QString() : rel;
+      r.isDir = isDir;
+      found.push_back(std::move(r));
+      if (clock.elapsed() - lastPost > 250) {
+        lastPost = clock.elapsed();
+        post(snapshot(false));
+      }
+    }, [&](std::uint64_t n) {
+      scanned = n;
+      if (clock.elapsed() - lastPost > 250) {
+        lastPost = clock.elapsed();
+        post(snapshot(false));
+      }
+    });
+    if (!st.stop_requested()) {
+      std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) {
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+      });
+      post(snapshot(true));
+    }
+  });
+}
+
 // Leaves the search: stops the query and the crawl, drops the index and shows the normal list again.
 void FileSystemPane::closeSearch(bool refocus) {
   ++searchGen_;
+  tagThread_ = std::jthread();
   search_.reset();
   index_.reset();
   searchActive_ = false;
@@ -1715,6 +1782,7 @@ void FileSystemPane::closeSearch(bool refocus) {
 void FileSystemPane::onSearchTextChanged(const QString &text) {
   const QString q = text.trimmed();
   ++searchGen_;
+  tagThread_ = std::jthread();
   search_.reset(); // cancels the previous query; it checks for cancellation between chunks, so this is quick
   if (q.isEmpty()) {
     searchActive_ = false;

@@ -1,3 +1,9 @@
+#include <QDir>
+#include <QFile>
+#include <cstring>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <vector>
 #include "Tags.hpp"
 #include <QCache>
 #include <QDateTime>
@@ -172,5 +178,51 @@ void addKnown(const QString &tag) {
   }
   l << t;
   QSettings().setValue(QStringLiteral("tags/known"), l);
+}
+
+void find(const QString &root, const QString &tag, std::stop_token st,
+          const std::function<void(const QString &path, bool isDir)> &hit,
+          const std::function<void(std::uint64_t scanned)> &tick) {
+  std::uint64_t seen = 0;
+  std::vector<QByteArray> stack{QFile::encodeName(QDir::cleanPath(root))};
+  while (!stack.empty() && !st.stop_requested()) {
+    const QByteArray dir = std::move(stack.back());
+    stack.pop_back();
+    DIR *d = opendir(dir.constData());
+    if (d == nullptr) {
+      continue;
+    }
+    while (const dirent *e = readdir(d)) {
+      if (st.stop_requested()) {
+        break;
+      }
+      const char *n = e->d_name;
+      if (n[0] == '.' && (n[1] == 0 || (n[1] == '.' && n[2] == 0))) {
+        continue;
+      }
+      QByteArray child = dir;
+      child += '/';
+      child += n;
+      unsigned char type = e->d_type;
+      if (type == DT_UNKNOWN) {
+        struct stat sb {};
+        if (lstat(child.constData(), &sb) == 0) {
+          type = S_ISDIR(sb.st_mode) ? DT_DIR : (S_ISLNK(sb.st_mode) ? DT_LNK : DT_REG);
+        }
+      }
+      const bool isDir = type == DT_DIR;
+      if (tick && (++seen & 0x7FF) == 0) {
+        tick(seen);
+      }
+      const QString path = QFile::decodeName(child);
+      if (readNow(path).contains(tag, Qt::CaseInsensitive)) {
+        hit(path, isDir);
+      }
+      if (isDir && n[0] != '.' && std::strcmp(n, "node_modules") != 0 && std::strcmp(n, "__pycache__") != 0) {
+        stack.push_back(child);
+      }
+    }
+    closedir(d);
+  }
 }
 } // namespace mango::tags

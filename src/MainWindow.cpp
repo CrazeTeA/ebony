@@ -1,3 +1,4 @@
+#include "Tags.hpp"
 #include "MainWindow.hpp"
 #include "Archive.hpp"
 #include "Banner.hpp"
@@ -403,6 +404,11 @@ MainWindow::MainWindow() {
   startup::mark("preview panel");
 
   connect(sidebar_, &Sidebar::pathRequested, this, [this](const QString &p) {
+    if (p.startsWith(QLatin1String("tag:"))) {
+      active_->showTag(p.mid(4));
+      active_->focusView();
+      return;
+    }
     active_->setPath(p);
     active_->focusView();
   });
@@ -419,8 +425,8 @@ MainWindow::MainWindow() {
       return;
     }
     const QString path = it->data(Qt::UserRole).toString();
-    if (path.isEmpty()) {
-      return; // section header
+    if (path.isEmpty() || path.startsWith(QLatin1String("tag:"))) {
+      return; // section header or a tag
     }
     QMenu menu(this);
     styleMenu(menu);
@@ -1399,6 +1405,10 @@ void MainWindow::rebuildSidebar() {
       const QString name = QFileInfo(b).fileName();
       sidebar_->addPlace(name.isEmpty() ? b : name, b, Kind::Folder);
     }
+  }
+  sidebar_->addSection(tr("Tags"));
+  for (const QString &t : mango::tags::known()) {
+    sidebar_->addTag(t, mango::tags::color(t));
   }
   if (!drives_.isEmpty()) {
     sidebar_->addSection(tr("Drives"));

@@ -91,7 +91,17 @@ public:
     }
     const int iconX = sb_->collapsed() ? row.center().x() - 8 : row.left() + 10;
     const QRect icr(iconX, row.center().y() - 8, 16, 16);
-    mango::icons::paint(p, static_cast<mango::icons::Kind>(idx.data(kRoleKind).toInt()), icr);
+    const QVariant dot = idx.data(Sidebar::kDotRole);
+    if (dot.isValid()) {
+      p->save();
+      p->setRenderHint(QPainter::Antialiasing);
+      p->setPen(Qt::NoPen);
+      p->setBrush(dot.value<QColor>());
+      p->drawEllipse(icr.center() + QPoint(1, 1), 6, 6);
+      p->restore();
+    } else {
+      mango::icons::paint(p, static_cast<mango::icons::Kind>(idx.data(kRoleKind).toInt()), icr);
+    }
     if (!sb_->collapsed()) {
       p->setPen(sel ? accent : text);
       const QRect textRect(icr.right() + 10, row.top(), row.right() - icr.right() - 14, row.height());
@@ -141,6 +151,15 @@ void Sidebar::addPlace(const QString &label, const QString &path, mango::icons::
   it->setData(kRolePath, path);
   it->setData(kRoleKind, static_cast<int>(kind));
   it->setToolTip(label + QLatin1Char('\n') + path);
+  addItem(it);
+}
+
+void Sidebar::addTag(const QString &name, const QColor &color) {
+  auto *it = new QListWidgetItem(name);
+  it->setData(kRolePath, QString(QStringLiteral("tag:") + name));
+  it->setData(kRoleKind, static_cast<int>(mango::icons::Kind::Folder));
+  it->setData(kDotRole, color);
+  it->setToolTip(name);
   addItem(it);
 }
 

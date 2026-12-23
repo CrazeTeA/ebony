@@ -1,4 +1,5 @@
 #pragma once
+#include <thread>
 #include "Archive.hpp"
 #include <QChar>
 #include <QElapsedTimer>
@@ -52,6 +53,7 @@ public:
   explicit FileSystemPane(QWidget *parent = nullptr);
   ~FileSystemPane() override;
   void setPath(const QString &dir);
+  void showTag(const QString &tag); // lists the files of the home folder that have the tag
   void revealPath(const QString &path); // shows the folder of a file with the file selected
   QString path() const { return path_; }
   QString currentFile() const;
@@ -220,6 +222,7 @@ private:
   std::unique_ptr<mango::search::Search> search_;
   int searchGen_ = 0;         // results of an outdated query are dropped
   bool searchActive_ = false; // the results page is shown
+  std::jthread tagThread_;    // the walk behind showTag()
   QString searchSummary_;
 
   ArchiveView *archive_ = nullptr; // page 3: an archive shown as a folder
