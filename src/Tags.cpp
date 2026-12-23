@@ -130,6 +130,14 @@ QColor color(const QString &tag) {
   if (it != colors().constEnd()) {
     return it.value();
   }
+  static const QHash<QString, QColor> named = {
+      {QStringLiteral("red"), QColor(0xE0, 0x6C, 0x75)},    {QStringLiteral("orange"), QColor(0xD1, 0x9A, 0x66)},
+      {QStringLiteral("yellow"), QColor(0xE5, 0xC0, 0x7B)}, {QStringLiteral("green"), QColor(0x98, 0xC3, 0x79)},
+      {QStringLiteral("blue"), QColor(0x61, 0xAF, 0xEF)},   {QStringLiteral("purple"), QColor(0xC6, 0x78, 0xDD)},
+      {QStringLiteral("gray"), QColor(0xA0, 0xA8, 0xB0)}};
+  if (const auto n = named.constFind(key); n != named.constEnd()) {
+    return n.value();
+  }
   static const QColor palette[] = {QColor(0xE0, 0x6C, 0x75), QColor(0xD1, 0x9A, 0x66), QColor(0xE5, 0xC0, 0x7B),
                                    QColor(0x98, 0xC3, 0x79), QColor(0x56, 0xB6, 0xC2), QColor(0x61, 0xAF, 0xEF),
                                    QColor(0xC6, 0x78, 0xDD), QColor(0xA0, 0xA8, 0xB0)};
@@ -140,5 +148,29 @@ void setColor(const QString &tag, const QColor &c) {
   const QString key = tag.toLower();
   colors().insert(key, c);
   QSettings().setValue(QStringLiteral("tags/colors/") + QString::fromLatin1(QUrl::toPercentEncoding(key)), c.name());
+}
+
+QStringList known() {
+  const QSettings s;
+  if (s.contains(QStringLiteral("tags/known"))) {
+    return s.value(QStringLiteral("tags/known")).toStringList();
+  }
+  return {QStringLiteral("Red"),    QStringLiteral("Orange"), QStringLiteral("Yellow"), QStringLiteral("Green"),
+          QStringLiteral("Blue"),   QStringLiteral("Purple"), QStringLiteral("Gray")};
+}
+
+void addKnown(const QString &tag) {
+  const QString t = cleanName(tag);
+  if (t.isEmpty()) {
+    return;
+  }
+  QStringList l = known();
+  for (const QString &x : l) {
+    if (x.compare(t, Qt::CaseInsensitive) == 0) {
+      return;
+    }
+  }
+  l << t;
+  QSettings().setValue(QStringLiteral("tags/known"), l);
 }
 } // namespace mango::tags

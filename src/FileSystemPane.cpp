@@ -1906,6 +1906,77 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Copy to…"), QString(), true, [this] { transferTo(false); });
     add(menu, tr("Move to…"), QString(), true, [this] { transferTo(true); });
         // Archives: extract when everything selected is an archive, compress always.
+    // Tags: a check box for every known tag; it is on when all the selected items have the tag.
+    QMenu *tm = menu.addMenu(tr("Tags"));
+    styleMenu(*tm);
+    {
+      QList<QStringList> have;
+      QStringList names = mango::tags::known();
+      for (const QString &path : sel) {
+        have << mango::tags::readNow(path);
+        for (const QString &t : std::as_const(have.last())) {
+          if (!names.contains(t, Qt::CaseInsensitive)) {
+            names << t;
+          }
+        }
+      }
+      const auto applyTag = [this, sel](const QString &t, bool on) {
+        int failed = 0;
+        for (const QString &path : sel) {
+          QStringList cur = mango::tags::readNow(path);
+          qsizetype at = -1;
+          for (qsizetype k = 0; k < cur.size(); ++k) {
+            if (cur[k].compare(t, Qt::CaseInsensitive) == 0) {
+              at = k;
+            }
+          }
+          if (on && at < 0) {
+            cur << t;
+          } else if (!on && at >= 0) {
+            cur.removeAt(at);
+          } else {
+            continue;
+          }
+          if (!mango::tags::write(path, cur)) {
+            ++failed;
+          }
+        }
+        if (on) {
+          mango::tags::addKnown(t);
+        }
+        if (failed > 0) {
+          emit message(tr("Tags are not supported here, or the file cannot be changed"));
+        }
+        view()->viewport()->update();
+      };
+      for (const QString &t : std::as_const(names)) {
+        bool all = !sel.isEmpty();
+        for (const QStringList &h : std::as_const(have)) {
+          all = all && h.contains(t, Qt::CaseInsensitive);
+        }
+        QPixmap dot(12, 12);
+        dot.fill(Qt::transparent);
+        {
+          QPainter pp(&dot);
+          pp.setRenderHint(QPainter::Antialiasing);
+          pp.setPen(Qt::NoPen);
+          pp.setBrush(mango::tags::color(t));
+          pp.drawEllipse(1, 1, 10, 10);
+        }
+        QAction *a = tm->addAction(QIcon(dot), t);
+        a->setCheckable(true);
+        a->setChecked(all);
+        connect(a, &QAction::triggered, this, [applyTag, t, all] { applyTag(t, !all); });
+      }
+      tm->addSeparator();
+      QAction *clear = tm->addAction(tr("Clear tags"));
+      connect(clear, &QAction::triggered, this, [this, sel] {
+        for (const QString &path : sel) {
+          mango::tags::write(path, {});
+        }
+        view()->viewport()->update();
+      });
+    }
     QMenu *am = menu.addMenu(tr("Archive"));
     styleMenu(*am);
     bool allArchives = true;

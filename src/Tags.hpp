@@ -18,4 +18,8 @@ QString cleanName(const QString &name);
 
 QColor color(const QString &tag);
 void setColor(const QString &tag, const QColor &c);
+
+// The tags offered in the menus: the ones the user made, or a starter set (Red, Orange, ... Gray).
+QStringList known();
+void addKnown(const QString &tag);
 } // namespace mango::tags
