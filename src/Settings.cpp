@@ -155,6 +155,11 @@ const QList<Option> &all() {
               QStringLiteral("MM/dd/yyyy hh:mm AP"), QStringLiteral("system")},
              {QStringLiteral("31.12.2026 18:30"), QStringLiteral("2026-12-31 18:30"),
               QStringLiteral("12/31/2026 06:30 PM"), QObject::tr("System")}),
+      choice(QStringLiteral("files/permissions"), P("files"), QObject::tr("List"), QObject::tr("Permissions"),
+             QObject::tr("Access rights of a file (rwxr-xr-x) in the list or in the status line. "
+                         "The properties card always shows them."),
+             QStringLiteral("off"), {QStringLiteral("off"), QStringLiteral("list"), QStringLiteral("statusbar")},
+             {QObject::tr("Nowhere"), QObject::tr("In the list"), QObject::tr("In the status line")}),
       flag(QStringLiteral("archives/openInside"), P("files"), QObject::tr("Archives"), QObject::tr("Open archives like folders"),
            QObject::tr("Enter on an archive shows its contents; otherwise the default program opens it."), true),
       choice(QStringLiteral("files/confirmTrash"), P("files"), QObject::tr("Safety"), QObject::tr("Ask before moving to the trash"),
@@ -166,7 +171,7 @@ const QList<Option> &all() {
              {QStringLiteral("ask"), QStringLiteral("keepboth")}, {QObject::tr("Ask"), QObject::tr("Keep both")}),
       // ---- Keyboard ----
       flag(QStringLiteral("vimMode"), P("keyboard"), QObject::tr("Vim"), QObject::tr("Vim mode"),
-           QObject::tr("h j k l, gg, G, yy, dd, p, v, q (quit), Space and counts like 5j."), false),
+           QObject::tr("h j k l, gg, G, yy, dd, p, v, c (menu), x (run), q (quit), Space and counts like 5j."), false),
   };
   return list;
 }
