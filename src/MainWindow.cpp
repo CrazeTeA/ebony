@@ -47,6 +47,7 @@
 #include <QLabel>
 #include "SettingsPanel.hpp"
 #include "ShortcutsPanel.hpp"
+#include <QStyleHints>
 #include "Settings.hpp"
 #include "Anim.hpp"
 #include "Language.hpp"
@@ -550,6 +551,57 @@ MainWindow::MainWindow() {
   QTimer::singleShot(600, this, [showShortcuts] {
     if (!QSettings().value(QStringLiteral("ui/hideShortcuts"), false).toBool()) {
       showShortcuts();
+    }
+  });
+
+  // Follow the light / dark mode of the system (off by default): the theme named in the Settings card is applied.
+  const auto followSystem = [this] {
+    Settings &st = Settings::instance();
+    if (!st.flag(QStringLiteral("appearance/followSystem"))) {
+      return;
+    }
+    const bool dark = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
+    const QString want =
+        st.text(dark ? QStringLiteral("appearance/themeDark") : QStringLiteral("appearance/themeLight"));
+    const QStringList names = mango::theme::ThemeManager::instance().names();
+    for (const QString &n : names) {
+      if (n.compare(want, Qt::CaseInsensitive) == 0) {
+        switchTheme(n, true);
+        return;
+      }
+    }
+  };
+  connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, followSystem);
+  connect(&Settings::instance(), &Settings::changed, this, [followSystem](const QString &key) {
+    if (key == QLatin1String("appearance/followSystem") || key == QLatin1String("appearance/themeLight") ||
+        key == QLatin1String("appearance/themeDark")) {
+      followSystem();
+    }
+  });
+  QTimer::singleShot(0, this, followSystem);
+
+  // Hot reload: ebony.conf was edited while the program runs. The bindings, the switches and the theme are applied
+  // at once; a value is applied only if it differs from the current state, so our own writes do not loop.
+  Settings::instance().watchFile();
+  connect(&Settings::instance(), &Settings::reloaded, this, [this] {
+    QSettings keys;
+    keys.beginGroup(QStringLiteral("keys"));
+    for (QShortcut *s : findChildren<QShortcut *>()) {
+      const QString action = s->property("keymapAction").toString();
+      if (!action.isEmpty() && keys.contains(action)) {
+        s->setKey(QKeySequence::fromString(keys.value(action).toString(), QKeySequence::PortableText));
+      }
+    }
+    keys.endGroup();
+    const QSettings st;
+    const bool wantVim = st.value(QStringLiteral("vimMode"), vim_).toBool();
+    if (wantVim != vim_) {
+      toggleVim();
+    }
+    const QString theme = st.value(QStringLiteral("theme/name")).toString();
+    if (!theme.isEmpty() && !Settings::instance().flag(QStringLiteral("appearance/followSystem")) &&
+        theme.compare(mango::theme::ThemeManager::instance().current().name, Qt::CaseInsensitive) != 0) {
+      switchTheme(theme, true);
     }
   });
 

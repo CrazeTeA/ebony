@@ -6,6 +6,9 @@
 #include <QStringList>
 #include <QVariant>
 
+class QFileSystemWatcher;
+class QTimer;
+
 namespace settings {
     enum class Type { Bool, Choice, Int, Text };
 
@@ -42,11 +45,16 @@ class Settings : public QObject {
     QString text(const QString &key) const { return value(key).toString(); }
     void set(const QString &key, const QVariant &v); // saved at once, everybody is told
     void reset();                                    // every option of the table back to its default
+    void watchFile(); // hot reload: ebony.conf is watched, edits are applied without a restart
+    void reload();    // read the values again and tell about those that changed
 
     signals:
       void changed(const QString &key);
+      void reloaded(); // after reload(): the window re-reads what is outside the table
 
 private:
     Settings() = default;
     mutable QHash<QString, QVariant> cache_;
+    QFileSystemWatcher *watcher_ = nullptr;
+    QTimer *reloadTimer_ = nullptr;
 };
