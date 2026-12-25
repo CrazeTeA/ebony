@@ -5,7 +5,7 @@ A keyboard-first file manager for Linux, written in C++20 with Qt 6.
 Ebony is built around a few ideas: everything is reachable from the keyboard (a command palette, optional Vim keys,
 sensible shortcuts), file operations never block the window, and the look is yours to change (themes and plugins).
 
-> Version 1.0.1. The interface is available in English, Russian, Ukrainian and German.
+> Version 1.1.0. The interface is available in English, Russian, Ukrainian and German.
 
 ## Features
 
@@ -13,17 +13,18 @@ sensible shortcuts), file operations never block the window, and the look is you
 - **Sidebar.** Places, bookmarks (`Ctrl+D`) and drives; new drives appear on their own.
 - **List and grid views**, per-folder sort order, rubber-band selection, drag and drop (copy by default, `Shift` moves, `Ctrl+Shift` links).
 - **Command palette** (`Ctrl+K`) with fuzzy search over every command, recent folders, themes and plugin commands.
-- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `Space`; press `?` in the list for help.
+- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `q` (quit), `Space`; press `?` in the list for help.
 - **Fast search** in the current folder (`Ctrl+F` or `/`) with a live index and highlighted matches.
 - **Operations queue** for copy, move, delete and restore: progress, pause, cancel, and a conflict dialog (Replace / Skip / Keep both, optionally for all).
 - **Trash** with restore and permanent delete; the confirmation before moving to the trash can be switched off.
 - **Archives.** Browse archives like folders, extract here or to a folder, compress to the formats whose tools are installed. Zip and 7z can be password protected (AES-256), and Ebony asks for the password when an archive needs one.
 - **Preview panel** with syntax highlighting for code and, if Qt PDF is available, PDF preview.
 - **Git marks.** Changed, new, added and deleted files get a mark, folders that contain changes are marked too, and the branch name is shown next to the path.
+- **Tags.** Colored tags stored in the `user.xdg.tags` attribute (other file managers can read them): coloured dots next to files, a Tags submenu in the context menu (apply, new tag, clear tags), and a Tags section in the sidebar where you create a tag, change its colour or remove it from the list. A click on a tag shows the files that have it.
 - **Open with**, terminal in the current folder (`F4`), properties card (`Ctrl+I`).
-- **Themes.** Built-in Ebony (dark) and Ivory (light), your own `*.ebtheme` files with live reload. See [docs/THEMES.md](docs/THEMES.md).
+- **Themes.** Built-in Ebony (dark) and Ivory (light), your own `*.ebtheme` files with live reload. Optionally Ebony follows the system light or dark scheme and switches between two themes you choose. See [docs/THEMES.md](docs/THEMES.md).
 - **Plugins.** Decorations and sandboxed actions and services (bubblewrap). See [docs/PLUGINS.md](docs/PLUGINS.md).
-- **Settings card** (`Ctrl+,`): language, animations, Vim mode, hidden files, date format, git marks, terminal, confirmations and more. Every option has a reset.
+- **Settings card** (`Ctrl+,`): language, animations, Vim mode, hidden files, date format, git marks, terminal, confirmations and more. Every option has a reset. Edits to `ebony.conf` are applied without a restart.
 - **Animations** for cards, the banner, the command palette and theme changes, with speed and style options. They can be switched off completely.
 - **Desktop integration.** Single running window that other programs hand folders to, the `org.freedesktop.FileManager1` D-Bus service ("show in folder" from other apps) and a file chooser backend for `xdg-desktop-portal`.
 
@@ -138,6 +139,7 @@ All of them can be changed in the `[keys]` section of the config file.
 |---|---|
 | Command palette | `Ctrl+K` |
 | Settings | `Ctrl+,` |
+| Keyboard shortcuts card | the Shortcuts button in the status bar |
 | Vim mode on / off | `Ctrl+Home` |
 | Dual pane / switch pane | `Ctrl+\` / `Tab` |
 | Sidebar / focus the sidebar | `Ctrl+B` / `Ctrl+Shift+B` |
