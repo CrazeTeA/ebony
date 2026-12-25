@@ -13,7 +13,7 @@ sensible shortcuts), file operations never block the window, and the look is you
 - **Sidebar.** Places, bookmarks (`Ctrl+D`) and drives; new drives appear on their own.
 - **List and grid views**, per-folder sort order, rubber-band selection, drag and drop (copy by default, `Shift` moves, `Ctrl+Shift` links).
 - **Command palette** (`Ctrl+K`) with fuzzy search over every command, recent folders, themes and plugin commands.
-- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `q` (quit), `Space`; press `?` in the list for help.
+- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `c` (context menu), `x` (run executables), `q` (quit), `Space`; press `?` in the list for help.
 - **Fast search** in the current folder (`Ctrl+F` or `/`) with a live index and highlighted matches.
 - **Operations queue** for copy, move, delete and restore: progress, pause, cancel, and a conflict dialog (Replace / Skip / Keep both, optionally for all).
 - **Trash** with restore and permanent delete; the confirmation before moving to the trash can be switched off.
@@ -23,7 +23,8 @@ sensible shortcuts), file operations never block the window, and the look is you
 - **Tags.** Colored tags stored in the `user.xdg.tags` attribute (other file managers can read them): coloured dots next to files, a Tags submenu in the context menu (apply, new tag, clear tags), and a Tags section in the sidebar where you create a tag, change its colour or remove it from the list. A click on a tag shows the files that have it.
 - **Open with**, terminal in the current folder (`F4`), properties card (`Ctrl+I`).
 - **Themes.** Built-in Ebony (dark) and Ivory (light), your own `*.ebtheme` files with live reload. Optionally Ebony follows the system light or dark scheme and switches between two themes you choose. See [docs/THEMES.md](docs/THEMES.md).
-- **Plugins.** Decorations and sandboxed actions and services (bubblewrap). See [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Permissions.** Optional access rights (`rwxr-xr-x`) of a file in the list or in the status line (Settings → Files → Permissions); the properties card always shows them.
+- **Plugins.** Decorations (which can move only while a file operation runs) and sandboxed actions and services (bubblewrap). See [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Settings card** (`Ctrl+,`): language, animations, Vim mode, hidden files, date format, git marks, terminal, confirmations and more. Every option has a reset. Edits to `ebony.conf` are applied without a restart.
 - **Animations** for cards, the banner, the command palette and theme changes, with speed and style options. They can be switched off completely.
 - **Desktop integration.** Single running window that other programs hand folders to, the `org.freedesktop.FileManager1` D-Bus service ("show in folder" from other apps) and a file chooser backend for `xdg-desktop-portal`.
