@@ -111,6 +111,7 @@ public:
   void bookmarkRequested();
   void openTerminalRequested(const QString &dir); // F4 or a menu item
   void message(const QString &text);              // short notification (banner)
+  void tagsChanged(); // a tag was made: the sidebar lists it
   void vimStateChanged(const QString &text); // "VIM", "VIM · MARK", "VIM · 3d" ...
   // Drag and Drop: files were dropped on the pane or on a folder inside it.
   // action is a Qt::DropAction (Copy / Move / Link) chosen by the keyboard modifiers.

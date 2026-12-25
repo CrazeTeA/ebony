@@ -24,6 +24,8 @@ void setColor(const QString &tag, const QColor &c);
 // The tags offered in the menus: the ones the user made, or a starter set (Red, Orange, ... Gray).
 QStringList known();
 void addKnown(const QString &tag);
+// Takes the tag off the list of the menus; the files that have it are not touched.
+void removeKnown(const QString &tag);
 
 // Walks the tree below `root` (not into dot folders, node_modules or symlinks) and calls `hit` for every item
 // that has the tag. Runs in the calling thread; stops soon after `st` is requested.

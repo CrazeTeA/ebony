@@ -47,6 +47,8 @@
 #include <QLabel>
 #include "SettingsPanel.hpp"
 #include "ShortcutsPanel.hpp"
+#include "TagPanel.hpp"
+#include <QAbstractItemView>
 #include <QStyleHints>
 #include "Settings.hpp"
 #include "Anim.hpp"
@@ -427,8 +429,38 @@ MainWindow::MainWindow() {
       return;
     }
     const QString path = it->data(Qt::UserRole).toString();
-    if (path.isEmpty() || path.startsWith(QLatin1String("tag:"))) {
-      return; // section header or a tag
+    if (path.isEmpty()) {
+      return; // section header
+    }
+    if (path.startsWith(QLatin1String("tag:"))) { // a tag: its colour, its place in the list
+      const QString tagName = path.mid(4);
+      QMenu tagMenu(this);
+      styleMenu(tagMenu);
+      tagMenu.addAction(tr("Change colour…"), this, [this, tagName] {
+        delete findChild<TagPanel *>(QString(), Qt::FindDirectChildrenOnly);
+        auto *panel = new TagPanel(this, tagName, mango::tags::color(tagName));
+        connect(panel, &TagPanel::accepted, this, [this](const QString &n, const QColor &c) {
+          mango::tags::setColor(n, c);
+          rebuildSidebar();
+          for (FileSystemPane *p : allPanes()) {
+            for (QAbstractItemView *v : p->findChildren<QAbstractItemView *>()) {
+              v->viewport()->update();
+            }
+          }
+        });
+        connect(panel, &TagPanel::closed, this, [this] {
+          if (active_ != nullptr) {
+            active_->focusView();
+          }
+        });
+      });
+      tagMenu.addAction(tr("Remove tag from the list"), this, [this, tagName] {
+        mango::tags::removeKnown(tagName);
+        rebuildSidebar();
+        registerBookmarks();
+      });
+      tagMenu.exec(sidebar_->viewport()->mapToGlobal(vp));
+      return;
     }
     QMenu menu(this);
     styleMenu(menu);
@@ -964,6 +996,10 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
   connect(p, &FileSystemPane::vimStateChanged, this, [this](const QString &t) { vimChip_->setText(t); });
+  connect(p, &FileSystemPane::tagsChanged, this, [this] {
+    rebuildSidebar();
+    registerBookmarks();
+  });
   connect(p, &FileSystemPane::archiveAction, this,
           [this, p](const QString &action, const QStringList &paths, const QString &arg) {
             onArchiveAction(p, action, paths, arg);

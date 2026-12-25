@@ -1,4 +1,5 @@
 #include <QElapsedTimer>
+#include "TagPanel.hpp"
 #include <algorithm>
 #include "FileSystemPane.hpp"
 #include "BreadcrumbBar.hpp"
@@ -1097,6 +1098,10 @@ QString FileSystemPane::restoreTargetFor(const QString &newPath, const QString &
 }
 
 void FileSystemPane::setPath(const QString &dir) {
+  if (dir.startsWith(QLatin1String("tag:"))) { // a tag from the sidebar or the palette: the files that have it
+    showTag(dir.mid(4));
+    return;
+  }
   mango::archive::Split sp;
   if (mango::archive::splitVirtual(dir, &sp)) { // a path inside an archive (or the archive file itself)
     openArchive(sp.archive, sp.inner);
@@ -2104,6 +2109,19 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
         connect(a, &QAction::triggered, this, [applyTag, t, all] { applyTag(t, !all); });
       }
       tm->addSeparator();
+      QAction *created = tm->addAction(tr("New tag…"));
+      connect(created, &QAction::triggered, this, [this, applyTag] {
+        QWidget *host = window();
+        delete host->findChild<TagPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
+        auto *panel = new TagPanel(host, QString(), QColor());
+        connect(panel, &TagPanel::accepted, this, [this, applyTag](const QString &name, const QColor &c) {
+          mango::tags::setColor(name, c);
+          mango::tags::addKnown(name);
+          applyTag(name, true);
+          emit tagsChanged();
+        });
+        connect(panel, &TagPanel::closed, this, &FileSystemPane::focusView);
+      });
       QAction *clear = tm->addAction(tr("Clear tags"));
       connect(clear, &QAction::triggered, this, [this, sel] {
         for (const QString &path : sel) {

@@ -165,6 +165,16 @@ QStringList known() {
           QStringLiteral("Blue"),   QStringLiteral("Purple"), QStringLiteral("Gray")};
 }
 
+void removeKnown(const QString &tag) {
+  QStringList l;
+  for (const QString &x : known()) {
+    if (x.compare(tag, Qt::CaseInsensitive) != 0) {
+      l << x;
+    }
+  }
+  QSettings().setValue(QStringLiteral("tags/known"), l);
+}
+
 void addKnown(const QString &tag) {
   const QString t = cleanName(tag);
   if (t.isEmpty()) {
