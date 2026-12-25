@@ -46,6 +46,7 @@
 #include <functional>
 #include <QLabel>
 #include "SettingsPanel.hpp"
+#include "ShortcutsPanel.hpp"
 #include "Settings.hpp"
 #include "Anim.hpp"
 #include "Language.hpp"
@@ -518,6 +519,39 @@ MainWindow::MainWindow() {
   vimChip_->setVisible(vim_);
   statusBar()->addPermanentWidget(vimChip_);
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
+
+  // Settings and the key bindings can be reached with the mouse. The bindings card also opens on the first
+  // launches (until "Don't show at startup" is ticked in it).
+  const auto showShortcuts = [this] {
+    delete findChild<ShortcutsPanel *>(QString(), Qt::FindDirectChildrenOnly);
+    auto *panel = new ShortcutsPanel(this);
+    connect(panel, &ShortcutsPanel::settingsRequested, this, [this] { openSettings(); });
+    connect(panel, &ShortcutsPanel::closed, this, [this] {
+      if (active_ != nullptr) {
+        active_->focusView();
+      }
+    });
+  };
+  const auto chip = [this](const QString &text, const QString &tip) {
+    auto *b = new QPushButton(text);
+    b->setObjectName(QStringLiteral("ThemeChip"));
+    b->setFlat(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setToolTip(tip);
+    return b;
+  };
+  auto *shortcutsChip = chip(tr("Shortcuts"), tr("Keyboard shortcuts"));
+  auto *settingsChip = chip(tr("Settings"), tr("Settings · %1").arg(keymap::hint(QStringLiteral("settings"))));
+  statusBar()->insertPermanentWidget(0, shortcutsChip);
+  statusBar()->insertPermanentWidget(1, settingsChip);
+  connect(shortcutsChip, &QPushButton::clicked, this, showShortcuts);
+  connect(settingsChip, &QPushButton::clicked, this, [this] { openSettings(); });
+  QTimer::singleShot(600, this, [showShortcuts] {
+    if (!QSettings().value(QStringLiteral("ui/hideShortcuts"), false).toBool()) {
+      showShortcuts();
+    }
+  });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
   startup::mark("status bar, banner");

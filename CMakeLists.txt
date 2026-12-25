@@ -38,6 +38,7 @@ add_executable(ebony
         src/PickerDialog.cpp
         src/FileChooserBackend.cpp
         src/FileManagerService.cpp
+        src/ShortcutsPanel.cpp
         src/Tags.cpp)
 
 target_compile_options(ebony PRIVATE
