@@ -191,6 +191,7 @@ private:
   QHash<QString, QChar> git_;
   QHash<QString, qint64> dirSizes_; // path -> size; -1 unknown
   QSet<QString> cutPaths_;          // paths cut to the clipboard (drawn dimmed until pasted)
+  QSet<QString> copiedPaths_; // paths copied to the clipboard: drawn tinted until the clipboard changes
   QThreadPool sizePool_;            // a single thread that computes folder sizes
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
