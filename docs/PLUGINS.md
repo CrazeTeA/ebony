@@ -39,9 +39,11 @@ size    = 96                   ; height on the screen, px (16-400); the width ke
 corner  = bottom-right         ; top-left | top-right | bottom-left | bottom-right
 margin  = 12                   ; px from the edge (0-200)
 opacity = 1.0                  ; 0.05-1
+play    = always               ; always | operation: move only while files are copied, moved or deleted
 ```
 
-All frames are the same size and lie in a grid, from left to right and from top to bottom. A decoration runs
+All frames are the same size and lie in a grid, from left to right and from top to bottom. With `play = operation` the first frame is the resting pose: the animation runs only while the operation queue
+works (copy, move, delete, archives, image conversion) and stops on that frame when it is idle. A decoration runs
 no code and the mouse passes through it.
 
 ## Type `action`
