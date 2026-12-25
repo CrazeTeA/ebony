@@ -211,6 +211,60 @@ const QString kGnomeCopied = QStringLiteral("x-special/gnome-copied-files");
   return t.cancelled ? kSizeCancelled : t.bytes;
 }
 
+// "drwxr-xr-x" like ls -l, and the octal form "755".
+QString permText(const QFileInfo &fi) {
+  struct Bit {
+    QFileDevice::Permission perm;
+    char c;
+  };
+  static const Bit bits[] = {{QFileDevice::ReadOwner, 'r'},  {QFileDevice::WriteOwner, 'w'},
+                             {QFileDevice::ExeOwner, 'x'},   {QFileDevice::ReadGroup, 'r'},
+                             {QFileDevice::WriteGroup, 'w'}, {QFileDevice::ExeGroup, 'x'},
+                             {QFileDevice::ReadOther, 'r'},  {QFileDevice::WriteOther, 'w'},
+                             {QFileDevice::ExeOther, 'x'}};
+  const QFileDevice::Permissions p = fi.permissions();
+  QString s(1, fi.isSymLink() ? QLatin1Char('l') : fi.isDir() ? QLatin1Char('d') : QLatin1Char('-'));
+  for (const Bit &b : bits) {
+    s += p.testFlag(b.perm) ? QLatin1Char(b.c) : QLatin1Char('-');
+  }
+  return s;
+}
+
+QString permOctal(const QFileInfo &fi) {
+  const QFileDevice::Permissions p = fi.permissions();
+  const auto digit = [&](QFileDevice::Permission r, QFileDevice::Permission w, QFileDevice::Permission x) {
+    return (p.testFlag(r) ? 4 : 0) + (p.testFlag(w) ? 2 : 0) + (p.testFlag(x) ? 1 : 0);
+  };
+  return QString::number(digit(QFileDevice::ReadOwner, QFileDevice::WriteOwner, QFileDevice::ExeOwner)) +
+         QString::number(digit(QFileDevice::ReadGroup, QFileDevice::WriteGroup, QFileDevice::ExeGroup)) +
+         QString::number(digit(QFileDevice::ReadOther, QFileDevice::WriteOther, QFileDevice::ExeOther));
+}
+
+// While a context menu is open (vim: the c key), h j k l move in it like the arrow keys.
+class VimMenuKeys : public QObject {
+public:
+  bool eventFilter(QObject *o, QEvent *e) override {
+    if (e->type() != QEvent::KeyPress || qobject_cast<QMenu *>(o) == nullptr) {
+      return false;
+    }
+    const auto *ke = static_cast<QKeyEvent *>(e);
+    if (ke->modifiers() != Qt::NoModifier) {
+      return false;
+    }
+    int to = 0;
+    switch (latinKey(ke)) {
+    case Qt::Key_J: to = Qt::Key_Down; break;
+    case Qt::Key_K: to = Qt::Key_Up; break;
+    case Qt::Key_L: to = Qt::Key_Right; break;
+    case Qt::Key_H: to = Qt::Key_Left; break;
+    default: return false;
+    }
+    QKeyEvent arrow(QEvent::KeyPress, to, Qt::NoModifier);
+    QCoreApplication::sendEvent(o, &arrow);
+    return true;
+  }
+};
+
 // Runs in a thread pool. Never touches the GUI.
 GitInfo queryGit(const QString &dir) {
   GitInfo gi;
@@ -317,6 +371,14 @@ public:
   explicit PaneProxy(QObject *parent) : QSortFilterProxyModel(parent) {
     collator_.setNumericMode(true);
     collator_.setCaseSensitivity(Qt::CaseInsensitive);
+  }
+
+  // The hidden "Type" column of the file model shows the access rights.
+  QVariant headerData(int section, Qt::Orientation o, int role) const override {
+    if (o == Qt::Horizontal && section == 2 && role == Qt::DisplayRole) {
+      return QCoreApplication::translate("FileSystemPane", "Permissions");
+    }
+    return QSortFilterProxyModel::headerData(section, o, role);
   }
 
 protected:
@@ -712,6 +774,9 @@ public:
       }
       p->setPen(textDim);
       p->drawText(r.adjusted(4, 0, -8, 0), Qt::AlignVCenter | Qt::AlignRight, sz);
+    } else if (idx.column() == 2) {
+      p->setPen(textDim);
+      p->drawText(r.adjusted(10, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, permText(fs_->fileInfo(srcName)));
     } else {
       // Date and time in a fixed format; the column is wider than the text so it does not touch the scrollbar.
       p->setPen(textDim);
@@ -815,7 +880,16 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   tree_->header()->setSectionResizeMode(3, QHeaderView::Fixed); // Date Modified
   tree_->header()->resizeSection(1, 100);
   tree_->header()->resizeSection(3, 168);
-  tree_->setColumnHidden(2, true);
+  tree_->setColumnHidden(2, true); // "Type" of the model: shown as the access rights when Settings ask for it
+  tree_->header()->setSectionResizeMode(2, QHeaderView::Fixed);
+  tree_->header()->resizeSection(2, 96);
+  connect(&Settings::instance(), &Settings::changed, this, [this](const QString &key) {
+    if (key == QLatin1String("files/permissions")) {
+      applyViewOptions();
+      updateSummary();
+      tree_->viewport()->update();
+    }
+  });
   grid_->setViewMode(QListView::IconMode);
   grid_->setMovement(QListView::Static); // in icon mode items "float" by default; we need real Drag and Drop
   grid_->setResizeMode(QListView::Adjust);
@@ -1271,12 +1345,14 @@ void FileSystemPane::updateSummary() {
   const int count = proxy_->rowCount(view()->rootIndex());
   int selected = 0;
   qint64 bytes = 0;
+  QModelIndex lastSel;
   const QModelIndexList sel = view()->selectionModel()->selectedIndexes();
   for (const QModelIndex &i : sel) {
     if (i.column() != 0) {
       continue;
     }
     ++selected;
+    lastSel = i;
     if (!isDirAt(i)) {
       bytes += model_->size(proxy_->mapToSource(i));
     }
@@ -1285,7 +1361,47 @@ void FileSystemPane::updateSummary() {
   if (selected > 0) {
     summary_ += QStringLiteral(" · ") + tr("Selected: %1 (%2)").arg(selected).arg(mango::format::size(bytes));
   }
+  if (selected == 1 && lastSel.isValid() &&
+      Settings::instance().text(QStringLiteral("files/permissions")) == QLatin1String("statusbar")) {
+    const QFileInfo fi = model_->fileInfo(proxy_->mapToSource(lastSel));
+    summary_ += QStringLiteral(" · ") + permText(fi) + QStringLiteral(" (") + permOctal(fi) + QLatin1Char(')');
+  }
   emit summaryChanged(summary_);
+}
+
+// Vim x: run the selected files like "./file" in their own folder. Only files with the execute bit.
+void FileSystemPane::executeSelected() {
+  if (inArchive()) {
+    return;
+  }
+  QStringList run;
+  for (const QString &p : selectedPaths()) {
+    const QFileInfo fi(p);
+    if (fi.isFile() && fi.isExecutable()) {
+      run << fi.absoluteFilePath();
+    }
+  }
+  if (run.isEmpty()) {
+    emit message(tr("Nothing to run: the file has no execute permission"));
+    return;
+  }
+  if (run.size() > 1 &&
+      QMessageBox::question(this, tr("Run files"), tr("Run %1 files?").arg(run.size())) != QMessageBox::Yes) {
+    return;
+  }
+  int failed = 0;
+  for (const QString &p : run) {
+    if (!QProcess::startDetached(p, {}, QFileInfo(p).absolutePath())) {
+      ++failed;
+    }
+  }
+  if (failed > 0) {
+    emit message(tr("Could not start %1 of %2 files").arg(failed).arg(run.size()));
+  } else if (run.size() == 1) {
+    emit message(tr("Started: %1").arg(QFileInfo(run.first()).fileName()));
+  } else {
+    emit message(tr("Started %1 files").arg(run.size()));
+  }
 }
 
 void FileSystemPane::goUp() {
@@ -1500,6 +1616,7 @@ void FileSystemPane::applyViewOptions() {
   const bool hide = compact_ || st.text(QStringLiteral("view/listStyle")) == QLatin1String("names");
   tree_->setColumnHidden(1, hide); // Size
   tree_->setColumnHidden(3, hide); // Date Modified
+  tree_->setColumnHidden(2, hide || st.text(QStringLiteral("files/permissions")) != QLatin1String("list")); // access
   // The row height depends on the icon size: lay the rows out again when it changes.
   const int listSide = listIconSide();
   if (tree_->property("listSide").toInt() != listSide) {
@@ -2216,7 +2333,17 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     const bool onItem = view()->indexAt(viewportPos).isValid();
     menuExtender(menu, onItem ? selectedPaths() : QStringList(), path_);
   }
+  VimMenuKeys vimKeys;
+  if (vimMenuKeys_) {
+    QCoreApplication::instance()->installEventFilter(&vimKeys);
+    QTimer::singleShot(0, &menu, [&menu] { // the first item is lit at once
+      QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+      QCoreApplication::sendEvent(&menu, &down);
+    });
+  }
+  vimMenuKeys_ = false;
   menu.exec(globalPos);
+  QCoreApplication::instance()->removeEventFilter(&vimKeys);
 }
 
 bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
@@ -2471,6 +2598,19 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     case Qt::Key_P:
       emit pasteRequested();
       return true;
+    case Qt::Key_X:
+      executeSelected();
+      return true;
+    case Qt::Key_C: { // the context menu of the current item; h j k l move in it
+      const QModelIndex cur = view()->currentIndex();
+      if (!cur.isValid()) {
+        return true;
+      }
+      const QPoint vp = view()->visualRect(cur).center();
+      vimMenuKeys_ = true;
+      showContextMenu(vp, view()->viewport()->mapToGlobal(vp));
+      return true;
+    }
     default:
       break;
     }

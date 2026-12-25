@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 - 2026-12-25
+
+### Added
+- Access rights of files (`rwxr-xr-x`): a new setting "Permissions" in Settings → Files shows them in the list (in the Type column, which was hidden before) or in the status line next to the selected file. The properties card always shows them.
+- Vim mode: `x` runs the selected executable files from their own folder (it asks first when more than one is selected), and `c` opens the context menu of the current item, where `h j k l` move through the menu.
+- Decoration plugins: `play = operation` in `[decoration]` makes the animation run only while the operation queue works (copy, move, delete, archives, image conversion); when it is idle the first frame stays on screen. The default `play = always` keeps the old behaviour.
+- Russian, Ukrainian and German translations of the new strings.
+
+### Fixed
+- Shortcuts card: the tick of the "Don't show" button has room now and is no longer cut off.
+
 ## 1.1.0 - 2026-12-25
 
 ### Added

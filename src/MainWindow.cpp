@@ -688,6 +688,7 @@ MainWindow::MainWindow() {
   connect(plugins_, &PluginManager::message, this, [this](const QString &t, int ms) { banner_->showInfo(t, ms); });
   plugins_->setContextProvider([this] { return mango::plugins::Context{active_->selectedPaths(), active_->path()}; });
   plugins_->setNavigator([this](const QString &p) { active_->setPath(p); });
+  connect(queue_, &OperationQueue::changed, this, [this] { plugins_->setBusy(queue_->hasActive()); });
   startup::mark("plugins");
   registerBookmarks();
   startup::mark("bookmarks");

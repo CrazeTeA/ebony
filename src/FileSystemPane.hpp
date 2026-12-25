@@ -134,6 +134,7 @@ private:
   QModelIndex viewIndexOf(const QString &path) const; // invalid if the item is not shown (yet)
   void openIndex(const QModelIndex &);
   void showContextMenu(const QPoint &viewportPos, const QPoint &globalPos);
+  void executeSelected(); // vim x: run the selected files like "./file"
   void refreshGit();
   void placeAddress();
   void scanDirSizes();
@@ -239,6 +240,7 @@ private:
   bool vimMode_ = false;
   int vimCount_ = 0;   // the number typed before a command: 5j, 3dd, 12G
   QChar vimPending_;   // the first key of a two-key command: g, y, d
+  bool vimMenuKeys_ = false; // the menu is opened with c: h j k l move in it
   void vimStatus();
   bool visualMode_ = false; // v: the selection is the range from the anchor
   QPersistentModelIndex visualAnchor_;

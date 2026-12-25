@@ -1,6 +1,6 @@
 # Maintainer: CrazeTeA <ArcanaLink@proton.me>
 pkgname=ebony
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc='Keyboard-first file manager for Linux written in C++20 with Qt 6'
 arch=(x86_64)

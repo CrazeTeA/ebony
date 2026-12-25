@@ -62,6 +62,7 @@ struct Command {
   int margin = 12;
   double opacity = 1.0;
   Corner corner = Corner::BottomRight;
+  QString play = QStringLiteral("always"); // always | operation (only while the operation queue works)
   // type = action
   QList<Command> commands;
   QString fsRead = QStringLiteral("none");   // none | selection | folder
@@ -95,6 +96,7 @@ class DecorationOverlay : public QWidget {
 public:
   DecorationOverlay(const mango::plugins::Manifest &m, QWidget *host, QWidget *anchor);
   bool valid() const { return valid_; }
+  void setActive(bool on); // play = operation: bounce while the queue works, rest on the first frame otherwise
 
 protected:
   bool eventFilter(QObject *o, QEvent *e) override;
@@ -132,6 +134,7 @@ public:
   void folderChanged(const QString &folder);
   void selectionMayHaveChanged();
   void operationFinished(bool ok, const QString &summary);
+  void setBusy(bool busy); // the operation queue works: decorations with play = operation move
 
 signals:
   void message(const QString &text, int ms = 3500);
@@ -159,6 +162,7 @@ private:
   QHash<QString, DecorationOverlay *> overlays_;
   QHash<QString, PluginService *> services_;
   QTimer *selectionTimer_ = nullptr;
+  bool busy_ = false; // the operation queue works
   QStringList lastSelection_;
   std::function<void(const QString &)> navigate_;
   QList<QShortcut *> shortcuts_;

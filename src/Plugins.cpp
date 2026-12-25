@@ -237,6 +237,11 @@ QString parseDecoration(Manifest &m, const QHash<QString, QString> &kv) {
     }
     m.opacity = v;
   }
+  const QString play = kv.value(d + QStringLiteral("play"), QStringLiteral("always")).toLower();
+  if (play != QLatin1String("always") && play != QLatin1String("operation")) {
+    return QStringLiteral("play must be always or operation");
+  }
+  m.play = play;
   const QString c = kv.value(d + QStringLiteral("corner"), QStringLiteral("bottom-right")).toLower();
   if (c == QLatin1String("top-left")) {
     m.corner = Corner::TopLeft;
@@ -511,7 +516,9 @@ DecorationOverlay::DecorationOverlay(const Manifest &m, QWidget *host, QWidget *
   timer_ = new QTimer(this);
   timer_->setInterval(1000 / m.fps);
   connect(timer_, &QTimer::timeout, this, &DecorationOverlay::tick);
-  timer_->start();
+  if (m.play == QLatin1String("always")) {
+    timer_->start(); // "operation": started by setActive()
+  }
   valid_ = true;
   reposition();
 }
@@ -530,6 +537,19 @@ void DecorationOverlay::reposition() {
   const int x = right ? r.right() - width() - m_.margin + 1 : r.left() + m_.margin;
   const int y = bottom ? r.bottom() - height() - m_.margin + 1 : r.top() + m_.margin;
   move(x, y);
+}
+
+void DecorationOverlay::setActive(bool on) {
+  if (m_.play != QLatin1String("operation") || on == timer_->isActive()) {
+    return;
+  }
+  if (on) {
+    timer_->start();
+  } else {
+    timer_->stop();
+    index_ = 0; // the first frame is the resting pose
+    update();
+  }
 }
 
 void DecorationOverlay::tick() {
@@ -823,6 +843,7 @@ void PluginManager::rebuildOverlays() {
     }
     o->show();
     o->raise();
+    o->setActive(busy_);
     overlays_.insert(m.id, o);
   }
 }
@@ -1079,6 +1100,7 @@ size    = 64                  # height on the screen, px (16-400)
 corner  = bottom-right        # top-left | top-right | bottom-left | bottom-right
 margin  = 16                  # distance from the edge, px (0-200)
 opacity = 0.9                 # 0.05-1
+play = always                  # always | operation: moves only while files are copied, moved or deleted
 )EBPLUGIN")
                   .toUtf8());
     }
@@ -1222,6 +1244,16 @@ void PluginManager::folderChanged(const QString &folder) {
 void PluginManager::selectionMayHaveChanged() {
   if (!services_.isEmpty()) {
     selectionTimer_->start();
+  }
+}
+
+void PluginManager::setBusy(bool busy) {
+  if (busy_ == busy) {
+    return;
+  }
+  busy_ = busy;
+  for (DecorationOverlay *o : std::as_const(overlays_)) {
+    o->setActive(busy);
   }
 }
 
