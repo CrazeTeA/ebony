@@ -14,7 +14,7 @@
 ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
   setObjectName(QStringLiteral("Overlay"));
   setFocusPolicy(Qt::StrongFocus);
-  setFixedWidth(std::clamp(host->width() / 2, 400, 520));
+  const int wantWidth = std::clamp(host->width() / 2, 400, 520);
   const QString dim = QStringLiteral("color:%1;background:transparent;").arg(mango::theme::textDim.name());
   const QString accent = QStringLiteral("color:%1;background:transparent;").arg(mango::theme::accent.name());
 
@@ -98,6 +98,8 @@ ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
   };
   hideBtn_->setChecked(QSettings().value(QStringLiteral("ui/hideShortcuts"), false).toBool());
   sync(hideBtn_->isChecked());
+  // the text with the tick is the longest one: keep room for it so the tick is never cut off
+  hideBtn_->setMinimumWidth(hideBtn_->fontMetrics().horizontalAdvance(QStringLiteral("✓ ") + tr("Don't show at startup")) + 32);
   connect(hideBtn_, &QPushButton::toggled, this, sync);
   auto *settings = new QPushButton(tr("Settings"));
   settings->setFocusPolicy(Qt::NoFocus);
@@ -117,6 +119,7 @@ ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
 
   host_->installEventFilter(this);
   layout()->activate();
+  setFixedWidth(std::max(wantWidth, layout()->totalMinimumSize().width()));
   adjustSize();
   reposition();
   show();
