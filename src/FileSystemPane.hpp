@@ -1,4 +1,5 @@
 #pragma once
+#include <thread>
 #include "Archive.hpp"
 #include <QChar>
 #include <QElapsedTimer>
@@ -52,6 +53,7 @@ public:
   explicit FileSystemPane(QWidget *parent = nullptr);
   ~FileSystemPane() override;
   void setPath(const QString &dir);
+  void showTag(const QString &tag); // lists the files of the home folder that have the tag
   void revealPath(const QString &path); // shows the folder of a file with the file selected
   QString path() const { return path_; }
   QString currentFile() const;
@@ -109,6 +111,7 @@ public:
   void bookmarkRequested();
   void openTerminalRequested(const QString &dir); // F4 or a menu item
   void message(const QString &text);              // short notification (banner)
+  void tagsChanged(); // a tag was made: the sidebar lists it
   void vimStateChanged(const QString &text); // "VIM", "VIM · MARK", "VIM · 3d" ...
   // Drag and Drop: files were dropped on the pane or on a folder inside it.
   // action is a Qt::DropAction (Copy / Move / Link) chosen by the keyboard modifiers.
@@ -189,6 +192,7 @@ private:
   QHash<QString, QChar> git_;
   QHash<QString, qint64> dirSizes_; // path -> size; -1 unknown
   QSet<QString> cutPaths_;          // paths cut to the clipboard (drawn dimmed until pasted)
+  QSet<QString> copiedPaths_; // paths copied to the clipboard: drawn tinted until the clipboard changes
   QThreadPool sizePool_;            // a single thread that computes folder sizes
   std::atomic<int> scanGen_{0};     // scan generation (cancels the scan when the folder changes)
   QFutureWatcher<GitInfo> gitWatcher_;
@@ -220,6 +224,7 @@ private:
   std::unique_ptr<mango::search::Search> search_;
   int searchGen_ = 0;         // results of an outdated query are dropped
   bool searchActive_ = false; // the results page is shown
+  std::jthread tagThread_;    // the walk behind showTag()
   QString searchSummary_;
 
   ArchiveView *archive_ = nullptr; // page 3: an archive shown as a folder

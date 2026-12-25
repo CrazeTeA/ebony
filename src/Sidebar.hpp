@@ -8,6 +8,8 @@ public:
   explicit Sidebar(QWidget *parent = nullptr);
   void addSection(const QString &title);
   void addPlace(const QString &label, const QString &path, mango::icons::Kind kind);
+  void addTag(const QString &name, const QColor &color); // a place of tag:<name> with a colored dot
+  static constexpr int kDotRole = Qt::UserRole + 50;
   void setCollapsed(bool on); // режим одних иконок
   bool collapsed() const { return collapsed_; }
   void setCurrentPath(const QString &path);

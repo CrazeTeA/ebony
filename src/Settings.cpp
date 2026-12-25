@@ -1,4 +1,7 @@
 #include "Settings.hpp"
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QTimer>
 #include <QSettings>
 #include <algorithm>
 
@@ -128,6 +131,15 @@ const QList<Option> &all() {
            {QObject::tr("Fade and rise"), QObject::tr("Fade")}),
     flag(QStringLiteral("appearance/themeAnimation"), P("animation"), QObject::tr("Theme"),
          QObject::tr("Animate theme changes"), QObject::tr("The old look is wiped away by the new one."), true),
+      flag(QStringLiteral("appearance/followSystem"), P("appearance"), QObject::tr("System theme"),
+         QObject::tr("Follow the system theme"),
+         QObject::tr("Switches between the two themes below when the system goes light or dark."), false),
+      text(QStringLiteral("appearance/themeLight"), P("appearance"), QObject::tr("System theme"),
+           QObject::tr("Light theme"), QObject::tr("Name of the theme used when the system is light."),
+           QStringLiteral("Ivory"), QStringLiteral("Ivory")),
+      text(QStringLiteral("appearance/themeDark"), P("appearance"), QObject::tr("System theme"),
+           QObject::tr("Dark theme"), QObject::tr("Name of the theme used when the system is dark."),
+           QStringLiteral("Ebony"), QStringLiteral("Ebony")),
       flag(QStringLiteral("anim/zen"), P("animation"), QObject::tr("Zen mode"), QObject::tr("Animate zen mode"),
            QObject::tr("The sidebar slides in from the left, the tabs and the address bar slide down."), true),
       // ---- Files ----
@@ -221,4 +233,45 @@ void Settings::reset() {
   for (const settings::Option &o : settings::all()) {
     emit changed(o.key);
   }
+}
+// The values that were already read are read again; whoever uses a changed one is told.
+void Settings::reload() {
+  QSettings().sync(); // picks up the edits made by other programs
+  const QHash<QString, QVariant> old = cache_;
+  cache_.clear();
+  for (auto it = old.constBegin(); it != old.constEnd(); ++it) {
+    if (value(it.key()) != it.value()) {
+      emit changed(it.key());
+    }
+  }
+  emit reloaded();
+}
+
+// ebony.conf is watched. Editors replace the file, so the watch is armed again after every event, and a series
+// of events (write, rename, chmod) becomes one reload.
+void Settings::watchFile() {
+  if (watcher_ != nullptr) {
+    return;
+  }
+  watcher_ = new QFileSystemWatcher(this);
+  reloadTimer_ = new QTimer(this);
+  reloadTimer_->setSingleShot(true);
+  reloadTimer_->setInterval(250);
+  const QString path = QSettings().fileName();
+  const QString dir = QFileInfo(path).absolutePath();
+  const auto arm = [this, path, dir] {
+    if (QFileInfo::exists(path) && !watcher_->files().contains(path)) {
+      watcher_->addPath(path);
+    }
+    if (!watcher_->directories().contains(dir)) {
+      watcher_->addPath(dir);
+    }
+  };
+  arm();
+  connect(reloadTimer_, &QTimer::timeout, this, [this, arm] {
+    arm();
+    reload();
+  });
+  connect(watcher_, &QFileSystemWatcher::fileChanged, reloadTimer_, qOverload<>(&QTimer::start));
+  connect(watcher_, &QFileSystemWatcher::directoryChanged, reloadTimer_, qOverload<>(&QTimer::start));
 }

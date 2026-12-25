@@ -1,3 +1,4 @@
+#include "Tags.hpp"
 #include "MainWindow.hpp"
 #include "Archive.hpp"
 #include "Banner.hpp"
@@ -45,6 +46,10 @@
 #include <functional>
 #include <QLabel>
 #include "SettingsPanel.hpp"
+#include "ShortcutsPanel.hpp"
+#include "TagPanel.hpp"
+#include <QAbstractItemView>
+#include <QStyleHints>
 #include "Settings.hpp"
 #include "Anim.hpp"
 #include "Language.hpp"
@@ -403,6 +408,11 @@ MainWindow::MainWindow() {
   startup::mark("preview panel");
 
   connect(sidebar_, &Sidebar::pathRequested, this, [this](const QString &p) {
+    if (p.startsWith(QLatin1String("tag:"))) {
+      active_->showTag(p.mid(4));
+      active_->focusView();
+      return;
+    }
     active_->setPath(p);
     active_->focusView();
   });
@@ -421,6 +431,36 @@ MainWindow::MainWindow() {
     const QString path = it->data(Qt::UserRole).toString();
     if (path.isEmpty()) {
       return; // section header
+    }
+    if (path.startsWith(QLatin1String("tag:"))) { // a tag: its colour, its place in the list
+      const QString tagName = path.mid(4);
+      QMenu tagMenu(this);
+      styleMenu(tagMenu);
+      tagMenu.addAction(tr("Change colour…"), this, [this, tagName] {
+        delete findChild<TagPanel *>(QString(), Qt::FindDirectChildrenOnly);
+        auto *panel = new TagPanel(this, tagName, mango::tags::color(tagName));
+        connect(panel, &TagPanel::accepted, this, [this](const QString &n, const QColor &c) {
+          mango::tags::setColor(n, c);
+          rebuildSidebar();
+          for (FileSystemPane *p : allPanes()) {
+            for (QAbstractItemView *v : p->findChildren<QAbstractItemView *>()) {
+              v->viewport()->update();
+            }
+          }
+        });
+        connect(panel, &TagPanel::closed, this, [this] {
+          if (active_ != nullptr) {
+            active_->focusView();
+          }
+        });
+      });
+      tagMenu.addAction(tr("Remove tag from the list"), this, [this, tagName] {
+        mango::tags::removeKnown(tagName);
+        rebuildSidebar();
+        registerBookmarks();
+      });
+      tagMenu.exec(sidebar_->viewport()->mapToGlobal(vp));
+      return;
     }
     QMenu menu(this);
     styleMenu(menu);
@@ -512,6 +552,90 @@ MainWindow::MainWindow() {
   vimChip_->setVisible(vim_);
   statusBar()->addPermanentWidget(vimChip_);
   connect(themeChip_, &QPushButton::clicked, this, [this] { cycleTheme(); });
+
+  // Settings and the key bindings can be reached with the mouse. The bindings card also opens on the first
+  // launches (until "Don't show at startup" is ticked in it).
+  const auto showShortcuts = [this] {
+    delete findChild<ShortcutsPanel *>(QString(), Qt::FindDirectChildrenOnly);
+    auto *panel = new ShortcutsPanel(this);
+    connect(panel, &ShortcutsPanel::settingsRequested, this, [this] { openSettings(); });
+    connect(panel, &ShortcutsPanel::closed, this, [this] {
+      if (active_ != nullptr) {
+        active_->focusView();
+      }
+    });
+  };
+  const auto chip = [this](const QString &text, const QString &tip) {
+    auto *b = new QPushButton(text);
+    b->setObjectName(QStringLiteral("ThemeChip"));
+    b->setFlat(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setCursor(Qt::PointingHandCursor);
+    b->setToolTip(tip);
+    return b;
+  };
+  auto *shortcutsChip = chip(tr("Shortcuts"), tr("Keyboard shortcuts"));
+  auto *settingsChip = chip(tr("Settings"), tr("Settings · %1").arg(keymap::hint(QStringLiteral("settings"))));
+  statusBar()->insertPermanentWidget(0, shortcutsChip);
+  statusBar()->insertPermanentWidget(1, settingsChip);
+  connect(shortcutsChip, &QPushButton::clicked, this, showShortcuts);
+  connect(settingsChip, &QPushButton::clicked, this, [this] { openSettings(); });
+  QTimer::singleShot(600, this, [showShortcuts] {
+    if (!QSettings().value(QStringLiteral("ui/hideShortcuts"), false).toBool()) {
+      showShortcuts();
+    }
+  });
+
+  // Follow the light / dark mode of the system (off by default): the theme named in the Settings card is applied.
+  const auto followSystem = [this] {
+    Settings &st = Settings::instance();
+    if (!st.flag(QStringLiteral("appearance/followSystem"))) {
+      return;
+    }
+    const bool dark = QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Light;
+    const QString want =
+        st.text(dark ? QStringLiteral("appearance/themeDark") : QStringLiteral("appearance/themeLight"));
+    const QStringList names = mango::theme::ThemeManager::instance().names();
+    for (const QString &n : names) {
+      if (n.compare(want, Qt::CaseInsensitive) == 0) {
+        switchTheme(n, true);
+        return;
+      }
+    }
+  };
+  connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, followSystem);
+  connect(&Settings::instance(), &Settings::changed, this, [followSystem](const QString &key) {
+    if (key == QLatin1String("appearance/followSystem") || key == QLatin1String("appearance/themeLight") ||
+        key == QLatin1String("appearance/themeDark")) {
+      followSystem();
+    }
+  });
+  QTimer::singleShot(0, this, followSystem);
+
+  // Hot reload: ebony.conf was edited while the program runs. The bindings, the switches and the theme are applied
+  // at once; a value is applied only if it differs from the current state, so our own writes do not loop.
+  Settings::instance().watchFile();
+  connect(&Settings::instance(), &Settings::reloaded, this, [this] {
+    QSettings keys;
+    keys.beginGroup(QStringLiteral("keys"));
+    for (QShortcut *s : findChildren<QShortcut *>()) {
+      const QString action = s->property("keymapAction").toString();
+      if (!action.isEmpty() && keys.contains(action)) {
+        s->setKey(QKeySequence::fromString(keys.value(action).toString(), QKeySequence::PortableText));
+      }
+    }
+    keys.endGroup();
+    const QSettings st;
+    const bool wantVim = st.value(QStringLiteral("vimMode"), vim_).toBool();
+    if (wantVim != vim_) {
+      toggleVim();
+    }
+    const QString theme = st.value(QStringLiteral("theme/name")).toString();
+    if (!theme.isEmpty() && !Settings::instance().flag(QStringLiteral("appearance/followSystem")) &&
+        theme.compare(mango::theme::ThemeManager::instance().current().name, Qt::CaseInsensitive) != 0) {
+      switchTheme(theme, true);
+    }
+  });
 
   banner_ = new Banner(this, statusBar()->sizeHint().height() + 12);
   startup::mark("status bar, banner");
@@ -872,6 +996,10 @@ void MainWindow::wirePane(FileSystemPane *p) {
   connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
   connect(p, &FileSystemPane::vimStateChanged, this, [this](const QString &t) { vimChip_->setText(t); });
+  connect(p, &FileSystemPane::tagsChanged, this, [this] {
+    rebuildSidebar();
+    registerBookmarks();
+  });
   connect(p, &FileSystemPane::archiveAction, this,
           [this, p](const QString &action, const QStringList &paths, const QString &arg) {
             onArchiveAction(p, action, paths, arg);
@@ -1399,6 +1527,10 @@ void MainWindow::rebuildSidebar() {
       const QString name = QFileInfo(b).fileName();
       sidebar_->addPlace(name.isEmpty() ? b : name, b, Kind::Folder);
     }
+  }
+  sidebar_->addSection(tr("Tags"));
+  for (const QString &t : mango::tags::known()) {
+    sidebar_->addTag(t, mango::tags::color(t));
   }
   if (!drives_.isEmpty()) {
     sidebar_->addSection(tr("Drives"));

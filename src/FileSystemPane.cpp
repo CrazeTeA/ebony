@@ -1,3 +1,6 @@
+#include <QElapsedTimer>
+#include "TagPanel.hpp"
+#include <algorithm>
 #include "FileSystemPane.hpp"
 #include "BreadcrumbBar.hpp"
 #include "Icons.hpp"
@@ -5,6 +8,7 @@
 #include "SearchEngine.hpp"
 #include "SearchResults.hpp"
 #include "Theme.hpp"
+#include "Tags.hpp"
 #include <QAction>
 #include <QCache>
 #include <QClipboard>
@@ -75,6 +79,15 @@
 
 namespace {
 constexpr qint64 kSizeUnknown = -1;
+
+// The vim cursor is drawn like a hovered row (no accent bar); the views carry the state as properties.
+void applyVimLook(QAbstractItemView *a, QAbstractItemView *b, bool vim, bool plain) {
+  for (QAbstractItemView *v : {a, b}) {
+    v->setProperty("vimCursor", vim);
+    v->setProperty("vimPlain", plain);
+    v->viewport()->update();
+  }
+}
 constexpr qint64 kSizePending = -2;
 constexpr qint64 kSizeCancelled = -3;
 
@@ -441,7 +454,8 @@ QPixmap get(const QString &path, qint64 mtime, qint64 fileSize, int side, QWidge
 // Icon grid: the same look as the default one, but items cut to the clipboard are drawn dimmed.
 class DimDelegate : public QStyledItemDelegate {
 public:
-  DimDelegate(const QSet<QString> &cut, QObject *parent) : QStyledItemDelegate(parent), cut_(cut) {}
+  DimDelegate(const QSet<QString> &cut, const QSet<QString> &copied, QObject *parent)
+      : QStyledItemDelegate(parent), cut_(cut), copied_(copied) {}
 
   // The icons are drawn by Ebony itself (the same ones as in the list), so they are there even without an icon
   // theme. The name goes under the icon; items cut to the clipboard are drawn dimmed.
@@ -460,12 +474,33 @@ public:
     const QRect cell = o.rect.adjusted(2, 2, -2, -2);
     const bool sel = (o.state & QStyle::State_Selected) != 0;
     const bool hov = (o.state & QStyle::State_MouseOver) != 0;
-    if (sel || hov) {
+    const auto *iv = qobject_cast<const QAbstractItemView *>(o.widget);
+    const bool vimCur = iv != nullptr && iv->property("vimCursor").toBool() && iv->currentIndex().isValid() &&
+                        iv->currentIndex().row() == idx.row() && iv->currentIndex().parent() == idx.parent();
+    const bool vimPlain = iv != nullptr && iv->property("vimPlain").toBool();
+    const bool outline = sel && !(vimPlain && vimCur); // the vim cursor alone looks like a hover
+    if (sel || hov || vimCur) {
       p->setPen(Qt::NoPen);
       p->setBrush(elevated);
       p->drawRoundedRect(cell, metrics::radiusSmall, metrics::radiusSmall);
     }
-    if (sel) {
+    if (copied_.contains(idx.data(QFileSystemModel::FilePathRole).toString())) {
+      QColor tint = accent;
+      tint.setAlpha(34);
+      p->setPen(Qt::NoPen);
+      p->setBrush(tint);
+      p->drawRoundedRect(cell, metrics::radiusSmall, metrics::radiusSmall);
+      p->setBrush(accent);
+      p->drawRoundedRect(QRect(cell.right() - 2, cell.top() + 6, 3, cell.height() - 12), 1, 1);
+    }
+    if (vimCur && outline) {
+      QColor over = accent;
+      over.setAlpha(44);
+      p->setPen(Qt::NoPen);
+      p->setBrush(over);
+      p->drawRoundedRect(cell, metrics::radiusSmall, metrics::radiusSmall);
+    }
+    if (outline) {
       p->setPen(QPen(accent, 1));
       p->setBrush(Qt::NoBrush);
       p->drawRoundedRect(cell.adjusted(0, 0, -1, -1), metrics::radiusSmall, metrics::radiusSmall);
@@ -495,6 +530,18 @@ public:
     if (!thumb) {
       mango::icons::paint(p, kind, icon);
     }
+    const QStringList tagNames = mango::tags::read(idx.data(QFileSystemModel::FilePathRole).toString());
+    if (!tagNames.isEmpty()) {
+      const int d = 9;
+      const int shown = static_cast<int>(std::min<qsizetype>(tagNames.size(), 4));
+      int x = cell.right() - 6 - d;
+      p->setPen(QPen(surface, 1)); // a ring: the dot is seen on any icon
+      for (int i = 0; i < shown; ++i) {
+        p->setBrush(mango::tags::color(tagNames[i]));
+        p->drawEllipse(QRect(x, cell.top() + 6, d, d));
+        x -= d - 2;
+      }
+    }
     const QRect textRect(cell.left() + 3, icon.bottom() + 5, cell.width() - 6, cell.bottom() - icon.bottom() - 5);
     const QFontMetrics fm = p->fontMetrics();
     const int lines = std::max(1, textRect.height() / fm.lineSpacing());
@@ -515,6 +562,7 @@ public:
 
 private:
   const QSet<QString> &cut_;
+  const QSet<QString> &copied_;
 };
 } // namespace
 
@@ -582,12 +630,43 @@ public:
     const QRect r = o.rect.adjusted(2, 1, -2, -1);
     const bool sel = (o.state & QStyle::State_Selected) != 0;
     const bool hov = (o.state & QStyle::State_MouseOver) != 0;
-    if (sel || hov) {
+    const auto *iv = qobject_cast<const QAbstractItemView *>(o.widget);
+    const bool vimCur = iv != nullptr && iv->property("vimCursor").toBool() && iv->currentIndex().isValid() &&
+                        iv->currentIndex().row() == idx.row() && iv->currentIndex().parent() == idx.parent();
+    const bool vimPlain = iv != nullptr && iv->property("vimPlain").toBool();
+    const bool bar = sel && !(vimPlain && vimCur); // the vim cursor alone looks like a hover, without the bar
+    if (sel || hov || vimCur) {
       p->setPen(Qt::NoPen);
       p->setBrush(elevated);
       p->drawRoundedRect(r, metrics::radiusSmall, metrics::radiusSmall);
     }
-    if (sel && idx.column() == 0) {
+    if (pane_->copiedPaths_.contains(path)) { // copied: a tint over the row and a stripe at its right end
+      QColor tint = accent;
+      tint.setAlpha(34);
+      p->setPen(Qt::NoPen);
+      p->setBrush(tint);
+      p->drawRoundedRect(r, metrics::radiusSmall, metrics::radiusSmall);
+      int last = idx.column();
+      if (const auto *tv = qobject_cast<const QTreeView *>(o.widget)) {
+        last = tv->header()->count() - 1;
+        while (last > 0 && tv->isColumnHidden(last)) {
+          --last;
+        }
+      }
+      if (idx.column() == last) {
+        p->setBrush(accent);
+        p->drawRoundedRect(QRect(r.right() - 2, r.top() + 4, 3, r.height() - 8), 1, 1);
+      }
+    }
+    if (vimCur && bar) { // the cursor on a marked row: a little stronger than the other marks
+      QColor over = accent;
+      over.setAlpha(44);
+      p->setPen(Qt::NoPen);
+      p->setBrush(over);
+      p->drawRoundedRect(r, metrics::radiusSmall, metrics::radiusSmall);
+    }
+    if (bar && idx.column() == 0) {
+      p->setPen(Qt::NoPen);
       p->setBrush(accent);
       p->drawRoundedRect(QRect(r.left(), r.top() + 4, 2, r.height() - 8), 1, 1);
     }
@@ -601,6 +680,18 @@ public:
         const int w = p->fontMetrics().horizontalAdvance(tag);
         p->drawText(QRect(right - w, r.top(), w, r.height()), Qt::AlignVCenter, tag);
         right -= w + 6;
+      }
+      const QStringList tagNames = mango::tags::read(path);
+      if (!tagNames.isEmpty()) {
+        const int d = std::max(8, listIconSide() / 2);
+        const int shown = static_cast<int>(std::min<qsizetype>(tagNames.size(), 4));
+        p->setPen(Qt::NoPen);
+        for (int i = 0; i < shown; ++i) {
+          p->setBrush(mango::tags::color(tagNames[i]));
+          p->drawEllipse(QRect(right - d, r.top() + (r.height() - d) / 2, d, d));
+          right -= d + 4;
+        }
+        right -= 2;
       }
       const int iconSide = listIconSide();
       const QRect icr(r.left() + 8, r.top() + (r.height() - iconSide) / 2, iconSide, iconSide);
@@ -702,7 +793,7 @@ FileSystemPane::FileSystemPane(QWidget *parent) : QFrame(parent) {
   tree_->setModel(proxy_);
   grid_->setModel(proxy_);
   tree_->setItemDelegate(delegate);
-  grid_->setItemDelegate(new DimDelegate(cutPaths_, this));
+  grid_->setItemDelegate(new DimDelegate(cutPaths_, copiedPaths_, this));
   tree_->setRootIsDecorated(false);
   tree_->setUniformRowHeights(true);
   tree_->setItemsExpandable(false);
@@ -972,18 +1063,20 @@ QModelIndex FileSystemPane::viewIndexOf(const QString &path) const {
 // Reads the clipboard: if it holds a "cut" (the gnome-copied-files format with the first line "cut"),
 // the paths are remembered and drawn dimmed.
 void FileSystemPane::refreshCutMarks() {
-  QSet<QString> now;
+  QSet<QString> cut;
+  QSet<QString> copied;
   const QMimeData *md = QGuiApplication::clipboard()->mimeData();
-  if (md != nullptr && md->hasUrls() &&
-      QString::fromUtf8(md->data(kGnomeCopied)).startsWith(QLatin1String("cut"))) {
+  if (md != nullptr && md->hasUrls()) {
+    const bool isCut = QString::fromUtf8(md->data(kGnomeCopied)).startsWith(QLatin1String("cut"));
     for (const QUrl &u : md->urls()) {
       if (u.isLocalFile()) {
-        now.insert(u.toLocalFile());
+        (isCut ? cut : copied).insert(u.toLocalFile());
       }
     }
   }
-  if (now != cutPaths_) {
-    cutPaths_ = now;
+  if (cut != cutPaths_ || copied != copiedPaths_) {
+    cutPaths_ = cut;
+    copiedPaths_ = copied;
     tree_->viewport()->update();
     grid_->viewport()->update();
   }
@@ -1005,6 +1098,10 @@ QString FileSystemPane::restoreTargetFor(const QString &newPath, const QString &
 }
 
 void FileSystemPane::setPath(const QString &dir) {
+  if (dir.startsWith(QLatin1String("tag:"))) { // a tag from the sidebar or the palette: the files that have it
+    showTag(dir.mid(4));
+    return;
+  }
   mango::archive::Split sp;
   if (mango::archive::splitVirtual(dir, &sp)) { // a path inside an archive (or the archive file itself)
     openArchive(sp.archive, sp.inner);
@@ -1434,9 +1531,11 @@ void FileSystemPane::setVimMode(bool on) {
     markMode_ = false;
     visualMode_ = false;
   }
+  applyVimLook(tree_, grid_, vimMode_, vimMode_ && !markMode_ && !visualMode_);
 }
 
 void FileSystemPane::vimStatus() {
+  applyVimLook(tree_, grid_, vimMode_, vimMode_ && !markMode_ && !visualMode_);
   QString s = QStringLiteral("VIM");
   if (visualMode_) {
     s += QStringLiteral(" · VISUAL");
@@ -1666,9 +1765,74 @@ void FileSystemPane::startSearch() {
   filter_->selectAll();
 }
 
+// The files with a tag: a background walk of the home folder, the partial lists go to the results page.
+void FileSystemPane::showTag(const QString &tag) {
+  closeSearch(false);
+  searchActive_ = true;
+  filter_->setPlaceholderText(tr("Files tagged \"%1\"").arg(tag));
+  filter_->show();
+  stack_->setCurrentIndex(2);
+  resultDelegate_->setQuery(QString());
+  const QString root = QDir::homePath();
+  const int gen = searchGen_;
+  tagThread_ = std::jthread([this, gen, tag, root](std::stop_token st) {
+    std::vector<mango::search::Result> found;
+    QElapsedTimer clock;
+    clock.start();
+    qint64 lastPost = 0;
+    std::uint64_t scanned = 0;
+    const auto snapshot = [&](bool final) {
+      mango::search::Snapshot s;
+      s.top = found;
+      s.scanned = scanned;
+      s.matches = found.size();
+      s.ms = static_cast<double>(clock.elapsed());
+      s.crawlDone = final;
+      s.final = final;
+      return s;
+    };
+    const auto post = [this, gen](mango::search::Snapshot snap) {
+      QMetaObject::invokeMethod(
+          this,
+          [this, gen, snap = std::move(snap)] {
+            if (gen == searchGen_) {
+              applySnapshot(snap);
+            }
+          },
+          Qt::QueuedConnection);
+    };
+    mango::tags::find(root, tag, st, [&](const QString &path, bool isDir) {
+      mango::search::Result r;
+      r.path = path;
+      r.name = path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+      const QString rel = QDir(root).relativeFilePath(path.left(path.lastIndexOf(QLatin1Char('/'))));
+      r.dir = rel == QLatin1String(".") ? QString() : rel;
+      r.isDir = isDir;
+      found.push_back(std::move(r));
+      if (clock.elapsed() - lastPost > 250) {
+        lastPost = clock.elapsed();
+        post(snapshot(false));
+      }
+    }, [&](std::uint64_t n) {
+      scanned = n;
+      if (clock.elapsed() - lastPost > 250) {
+        lastPost = clock.elapsed();
+        post(snapshot(false));
+      }
+    });
+    if (!st.stop_requested()) {
+      std::sort(found.begin(), found.end(), [](const auto &a, const auto &b) {
+        return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+      });
+      post(snapshot(true));
+    }
+  });
+}
+
 // Leaves the search: stops the query and the crawl, drops the index and shows the normal list again.
 void FileSystemPane::closeSearch(bool refocus) {
   ++searchGen_;
+  tagThread_ = std::jthread();
   search_.reset();
   index_.reset();
   searchActive_ = false;
@@ -1690,6 +1854,7 @@ void FileSystemPane::closeSearch(bool refocus) {
 void FileSystemPane::onSearchTextChanged(const QString &text) {
   const QString q = text.trimmed();
   ++searchGen_;
+  tagThread_ = std::jthread();
   search_.reset(); // cancels the previous query; it checks for cancellation between chunks, so this is quick
   if (q.isEmpty()) {
     searchActive_ = false;
@@ -1881,6 +2046,90 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(menu, tr("Copy to…"), QString(), true, [this] { transferTo(false); });
     add(menu, tr("Move to…"), QString(), true, [this] { transferTo(true); });
         // Archives: extract when everything selected is an archive, compress always.
+    // Tags: a check box for every known tag; it is on when all the selected items have the tag.
+    QMenu *tm = menu.addMenu(tr("Tags"));
+    styleMenu(*tm);
+    {
+      QList<QStringList> have;
+      QStringList names = mango::tags::known();
+      for (const QString &path : sel) {
+        have << mango::tags::readNow(path);
+        for (const QString &t : std::as_const(have.last())) {
+          if (!names.contains(t, Qt::CaseInsensitive)) {
+            names << t;
+          }
+        }
+      }
+      const auto applyTag = [this, sel](const QString &t, bool on) {
+        int failed = 0;
+        for (const QString &path : sel) {
+          QStringList cur = mango::tags::readNow(path);
+          qsizetype at = -1;
+          for (qsizetype k = 0; k < cur.size(); ++k) {
+            if (cur[k].compare(t, Qt::CaseInsensitive) == 0) {
+              at = k;
+            }
+          }
+          if (on && at < 0) {
+            cur << t;
+          } else if (!on && at >= 0) {
+            cur.removeAt(at);
+          } else {
+            continue;
+          }
+          if (!mango::tags::write(path, cur)) {
+            ++failed;
+          }
+        }
+        if (on) {
+          mango::tags::addKnown(t);
+        }
+        if (failed > 0) {
+          emit message(tr("Tags are not supported here, or the file cannot be changed"));
+        }
+        view()->viewport()->update();
+      };
+      for (const QString &t : std::as_const(names)) {
+        bool all = !sel.isEmpty();
+        for (const QStringList &h : std::as_const(have)) {
+          all = all && h.contains(t, Qt::CaseInsensitive);
+        }
+        QPixmap dot(12, 12);
+        dot.fill(Qt::transparent);
+        {
+          QPainter pp(&dot);
+          pp.setRenderHint(QPainter::Antialiasing);
+          pp.setPen(Qt::NoPen);
+          pp.setBrush(mango::tags::color(t));
+          pp.drawEllipse(1, 1, 10, 10);
+        }
+        QAction *a = tm->addAction(QIcon(dot), t);
+        a->setCheckable(true);
+        a->setChecked(all);
+        connect(a, &QAction::triggered, this, [applyTag, t, all] { applyTag(t, !all); });
+      }
+      tm->addSeparator();
+      QAction *created = tm->addAction(tr("New tag…"));
+      connect(created, &QAction::triggered, this, [this, applyTag] {
+        QWidget *host = window();
+        delete host->findChild<TagPanel *>(QString(), Qt::FindDirectChildrenOnly); // one card at a time
+        auto *panel = new TagPanel(host, QString(), QColor());
+        connect(panel, &TagPanel::accepted, this, [this, applyTag](const QString &name, const QColor &c) {
+          mango::tags::setColor(name, c);
+          mango::tags::addKnown(name);
+          applyTag(name, true);
+          emit tagsChanged();
+        });
+        connect(panel, &TagPanel::closed, this, &FileSystemPane::focusView);
+      });
+      QAction *clear = tm->addAction(tr("Clear tags"));
+      connect(clear, &QAction::triggered, this, [this, sel] {
+        for (const QString &path : sel) {
+          mango::tags::write(path, {});
+        }
+        view()->viewport()->update();
+      });
+    }
     QMenu *am = menu.addMenu(tr("Archive"));
     styleMenu(*am);
     bool allArchives = true;
@@ -2198,6 +2447,15 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     }
     // any other key drops the unfinished command and works on its own
     switch (key) {
+    case Qt::Key_H:
+    case Qt::Key_L:
+      if (!gridMode_) {
+        break; // the list: parent folder / open
+      }
+      for (int i = 0; i < n; ++i) {
+        stepCursor(key == Qt::Key_L ? Qt::Key_Right : Qt::Key_Left);
+      }
+      return true;
     case Qt::Key_J:
     case Qt::Key_K:
       for (int i = 0; i < n; ++i) {
@@ -2255,6 +2513,12 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   case Qt::Key_Backspace:
     goUp();
     return true;
+    case Qt::Key_Left:
+    case Qt::Key_Right:
+      if (!gridMode_) {
+        return false;
+      }
+      [[fallthrough]];
     case Qt::Key_Down:
     case Qt::Key_Up:
       // a key sent by stepCursor() itself is not spontaneous: it goes to the view as is
