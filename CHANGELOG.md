@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 - 2026-12-25
+
+### Added
+- Colored tags: tags are stored in the `user.xdg.tags` extended attribute, with coloured dots next to files, a Tags submenu in the context menu (apply, new tag, clear tags), and a Tags section in the sidebar. A card creates a tag, a tag can change its colour or be removed from the list, and a click on a tag shows the files that have it.
+- Keyboard shortcuts card (the Shortcuts button in the status bar) with the most useful keys; it can be turned off at startup.
+- Optional automatic theme: follows the system light or dark scheme and switches between two chosen themes.
+- Hot reload of `ebony.conf`: changes in the file apply without a restart.
+- Russian, Ukrainian and German translations of all new strings.
+
+### Changed
+- Vim mode: highlighting and the key hints in Settings were improved.
+
 ## 1.0.1 - 2026-12-23
 
 ### Added
