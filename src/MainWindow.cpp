@@ -243,20 +243,34 @@ void styleMenu(QMenu &menu) {
     MouseNav(QObject *parent, std::function<bool(QWidget *, bool)> go) : QObject(parent), go_(std::move(go)) {}
 
   protected:
+    // The whole click belongs to the history: the press goes back or forward, and the moves and the release while
+    // the button is held are not passed on (a list takes them for selecting or dragging the item under the cursor).
     bool eventFilter(QObject *o, QEvent *e) override {
-      if (e->type() != QEvent::MouseButtonPress) {
+      const QEvent::Type t = e->type();
+      if (t != QEvent::MouseButtonPress && t != QEvent::MouseButtonRelease && t != QEvent::MouseButtonDblClick &&
+          t != QEvent::MouseMove) {
         return false;
       }
       const auto *me = static_cast<QMouseEvent *>(e);
+      if (t == QEvent::MouseMove) {
+        return held_ && (me->buttons() & (Qt::BackButton | Qt::ForwardButton)) != 0;
+      }
       if (me->button() != Qt::BackButton && me->button() != Qt::ForwardButton) {
         return false;
       }
+      if (t == QEvent::MouseButtonRelease) {
+        const bool swallow = held_;
+        held_ = false;
+        return swallow;
+      }
       auto *w = qobject_cast<QWidget *>(o);
-      return w != nullptr && go_(w, me->button() == Qt::ForwardButton);
+      held_ = w != nullptr && go_(w, me->button() == Qt::ForwardButton); // a quick second click is a double click event
+      return held_;
     }
 
   private:
     std::function<bool(QWidget *, bool)> go_;
+    bool held_ = false;
   };
 
 // Theme change animation: a snapshot of the old look lies on top of the window and the new look shows
