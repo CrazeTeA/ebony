@@ -691,7 +691,7 @@ SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
 QWidget *SettingsPanel::buildPage(const QString &id) {
   QWidget *w = plain(QStringLiteral("SettingsPage"));
   auto *lay = new QVBoxLayout(w);
-  lay->setContentsMargins(0, 4, 8, 4);
+  lay->setContentsMargins(0, 4, 18, 4);
   lay->setSpacing(10);
   if (id == QLatin1String("appearance")) {
     addThemes(lay);
@@ -982,7 +982,7 @@ void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},
       {QStringLiteral("focusSidebar"), tr("Focus the sidebar")},
-      {QStringLiteral("bookmark"), tr("Bookmark this folder")},
+      {QStringLiteral("bookmark"), tr("Bookmark")},
       {QStringLiteral("toggleTheme"), tr("Next theme")},
       {QStringLiteral("up"), tr("Parent folder")},
       {QStringLiteral("back"), tr("Back")},

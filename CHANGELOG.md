@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2 - 2026-12-27
+
+### Changed
+- Bookmarks: `Ctrl+D` and "Bookmark" in the context menu bookmark the selected folders (or the folder under the cursor, or the open folder when there is none). If all of them are already bookmarks, they are removed.
+
+### Fixed
+- Settings: the buttons at the right edge (Vim mode, shortcut reset) no longer touch the scroll bar.
+
 ## 1.2.1 - 2026-12-27
 
 ### Added
