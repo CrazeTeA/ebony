@@ -6,14 +6,12 @@ an old plugin, a key binding that was taken away).
 
 ## 1.3.0: keyboard, files, tags
 
-- [ ] Bring `feature/permissions` up to date with `main` and merge it (permissions display settings,
-      Vim `x` to run an executable, `c` for the context menu).
 - [ ] Vim: `r` renames the current file.
 - [ ] Vim: `D` (Shift+D) moves the selection to the trash, so the hand stays off the Delete key.
       Check that it does not clash with `dd`.
-- [ ] Run executable files: Enter or double click starts a file that has the execute bit
-      (Selena Batcher opens in Kate now). Ask first for files that are not from a known place;
-      scripts and AppImages included.
+- [ ] Run executable files from the normal mode: Enter or double click starts a file that has the execute
+      bit (Selena Batcher opens in Kate now). Vim `x` already does it since 1.2.0. Ask first for files that
+      are not from a known place; scripts and AppImages included.
 - [ ] Tags: drag a file onto a tag in the sidebar to mark it with that tag.
 - [ ] Bindable shortcut for the list / grid switch, Ctrl + mouse wheel changes the size of the items.
 - [ ] Release workflow (`appimage.yml`): take the title and the notes of a release from `CHANGELOG.md`
