@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Vim mode: `r` renames the current item (like F2) and `D` moves the selected items to the trash (like Del). `dd` still cuts.
+
 ## 1.2.2 - 2026-12-27
 
 ### Changed

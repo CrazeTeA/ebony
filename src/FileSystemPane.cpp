@@ -2511,6 +2511,12 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
     }
     return true;
   }
+  if (vimMode_ && mods == Qt::ShiftModifier && key == Qt::Key_D) { // D: the selected items to the trash, like Del
+    vimCount_ = 0;
+    vimPending_ = QChar();
+    emit deleteRequested(false);
+    return true;
+  }
   if (mods == (Qt::ControlModifier | Qt::ShiftModifier) && key == Qt::Key_A) { // invert the selection
     const QModelIndex root = view()->rootIndex();
     const int rows = proxy_->rowCount(root);
@@ -2529,7 +2535,8 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   // Without the vim mode the letters are left to the view: it jumps to the item that starts with the typed text.
   const bool vimKey = key == Qt::Key_J || key == Qt::Key_K || key == Qt::Key_H || key == Qt::Key_L ||
                       key == Qt::Key_G || key == Qt::Key_V || key == Qt::Key_Space || key == Qt::Key_Y ||
-                      key == Qt::Key_D || key == Qt::Key_P || (key >= Qt::Key_0 && key <= Qt::Key_9);
+                      key == Qt::Key_D || key == Qt::Key_P || key == Qt::Key_R ||
+                      (key >= Qt::Key_0 && key <= Qt::Key_9);
   if (vimKey && !vimMode_) {
     return false;
   }
@@ -2614,6 +2621,9 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
       return true;
     case Qt::Key_X:
       executeSelected();
+      return true;
+    case Qt::Key_R: // rename the current item, like F2
+      renameCurrent();
       return true;
     case Qt::Key_C: { // the context menu of the current item; h j k l move in it
       const QModelIndex cur = view()->currentIndex();
