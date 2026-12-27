@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 - 2026-12-27
 
 ### Added
+- Programs start from the file list: Enter or a double click on an executable runs it. Settings choose what happens (run, ask first, or open as a file); a banner asks for confirmation, and executables have their own icons.
 - Vim mode: `r` renames the current item (like F2) and `D` moves the selected items to the trash (like Del). `dd` still cuts.
+- A shortcut for the list / grid view (`Ctrl+Shift+G` by default, it can be changed in Settings → Shortcuts). The palette command "Toggle grid/list view" shows it.
+- Ctrl + mouse wheel changes the size of the items one step at a time (small, medium, large), in the list and in the grid. A touchpad adds its small moves up to a step. The wheel without Ctrl scrolls as before.
+- Files can be dropped on a tag in the sidebar: they get the tag, and nothing is copied or moved. Files that have the tag already are skipped, their other tags stay.
 
 ## 1.2.2 - 2026-12-27
 
