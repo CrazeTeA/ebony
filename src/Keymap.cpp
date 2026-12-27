@@ -40,6 +40,7 @@ const QList<Entry> &defaults() {
       {QStringLiteral("tab9"), QStringLiteral("Ctrl+Shift+9")},
       {QStringLiteral("settings"), QStringLiteral("Ctrl+,")},
       {QStringLiteral("zen"), QStringLiteral("Ctrl+.")},
+      {QStringLiteral("toggleGrid"), QStringLiteral("Ctrl+Shift+G")},
   };
   return d;
 }

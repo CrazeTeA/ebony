@@ -2460,6 +2460,10 @@
 <context>
     <name>SettingsPanel</name>
     <message>
+        <source>List / grid view</source>
+        <translation>Список / сетка</translation>
+    </message>
+    <message>
         <location filename="../src/SettingsPanel.cpp" line="605"/>
         <location filename="../src/SettingsPanel.cpp" line="979"/>
         <source>Settings</source>
@@ -2680,6 +2684,18 @@
 </context>
 <context>
     <name>ShortcutsPanel</name>
+    <message>
+        <source>List / grid view</source>
+        <translation>Список / сетка</translation>
+    </message>
+    <message>
+        <source>Icon size</source>
+        <translation>Размер иконок</translation>
+    </message>
+    <message>
+        <source>Ctrl + mouse wheel</source>
+        <translation>Ctrl + колёсико мыши</translation>
+    </message>
     <message>
         <location filename="../src/ShortcutsPanel.cpp" line="28"/>
         <source>Keyboard shortcuts</source>

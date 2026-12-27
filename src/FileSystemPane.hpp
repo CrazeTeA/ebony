@@ -237,6 +237,7 @@ private:
   bool applyingSort_ = false; // the header changed because of us, not because of the user
 
   bool pickerMode_ = false;
+  int wheelZoom_ = 0; // Ctrl + wheel: the delta that has not made a whole step yet
   bool markMode_ = false;   // Space marked items: moving does not drop the selection
   bool vimMode_ = false;
   int vimCount_ = 0;   // the number typed before a command: 5j, 3dd, 12G
