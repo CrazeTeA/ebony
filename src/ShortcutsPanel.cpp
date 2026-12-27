@@ -72,6 +72,7 @@ ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
       {QStringLiteral("toggleVim"), tr("Vim mode on / off")},
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},
+      {QStringLiteral("toggleGrid"), tr("List / grid view")},
       {QStringLiteral("bookmark"), tr("Bookmark this folder")},
       {QStringLiteral("newTab"), tr("New tab")},
       {QStringLiteral("toggleTheme"), tr("Next theme")},
@@ -84,6 +85,7 @@ ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
   row(tr("Rename"), QStringLiteral("F2"));
   row(tr("Copy / cut / paste"), QStringLiteral("Ctrl+C / Ctrl+X / Ctrl+V"));
   row(tr("Move to trash"), QStringLiteral("Del"));
+  row(tr("Icon size"), tr("Ctrl + mouse wheel"));
   row(tr("Context menu (tags, archives, open with)"), tr("right click"));
 
   root->addSpacing(8);

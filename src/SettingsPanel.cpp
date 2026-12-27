@@ -979,6 +979,7 @@ void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
       {QStringLiteral("settings"), tr("Settings")},
       {QStringLiteral("zen"), tr("Zen mode")},
       {QStringLiteral("toggleVim"), tr("Vim mode on / off")},
+      {QStringLiteral("toggleGrid"), tr("List / grid view")},
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},
       {QStringLiteral("focusSidebar"), tr("Focus the sidebar")},

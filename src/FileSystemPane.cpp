@@ -2398,6 +2398,25 @@ bool FileSystemPane::eventFilter(QObject *o, QEvent *e) {
   if (e->type() == QEvent::FocusIn) {
     emit activated(this);
   }
+  // Ctrl + wheel: the icon size goes one step up or down (small / medium / large, the setting of the Settings card).
+  if (e->type() == QEvent::Wheel && (o == tree_->viewport() || o == grid_->viewport())) {
+    auto *we = static_cast<QWheelEvent *>(e);
+    if (we->modifiers() & Qt::ControlModifier) {
+      wheelZoom_ += we->angleDelta().y(); // a touchpad sends small deltas: they add up to a step
+      const int steps = wheelZoom_ / 120;
+      if (steps != 0) {
+        wheelZoom_ -= steps * 120;
+        static const QStringList sizes = {QStringLiteral("small"), QStringLiteral("medium"), QStringLiteral("large")};
+        const int now = std::max<int>(0, sizes.indexOf(Settings::instance().text(QStringLiteral("view/iconSize"))));
+        const int next = std::clamp(now + steps, 0, static_cast<int>(sizes.size()) - 1);
+        if (next != now) {
+          Settings::instance().set(QStringLiteral("view/iconSize"), sizes.at(next));
+        }
+      }
+      we->accept();
+      return true;
+    }
+  }
   if (e->type() == QEvent::ContextMenu && (o == tree_->viewport() || o == grid_->viewport())) {
     auto *ce = static_cast<QContextMenuEvent *>(e);
     QPoint vp = ce->pos();
