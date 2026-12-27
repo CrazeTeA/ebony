@@ -218,7 +218,7 @@ void InfoPanel::buildSingle(const QString &path) {
   const QMimeType mt = isDir ? db.mimeTypeForName(QStringLiteral("inode/directory")) : db.mimeTypeForFile(fi);
   const QString type = mt.comment().isEmpty() ? mt.name() : mt.comment();
   const QString name = fi.fileName().isEmpty() ? path : fi.fileName();
-  setHeader(name, isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(fi.suffix().toLower()));
+  setHeader(name, isDir ? mango::icons::Kind::Folder : mango::icons::kindForFile(fi));
 
   base_ = type;
   if (isDir) {

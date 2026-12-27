@@ -231,6 +231,18 @@
 <context>
     <name>FileSystemPane</name>
     <message>
+        <source>Run &quot;%1&quot;?</source>
+        <translation>„%1“ ausführen?</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Could not start: %1</source>
+        <translation>Start fehlgeschlagen: %1</translation>
+    </message>
+    <message>
         <location filename="../src/FileSystemPane.cpp" line="1000"/>
         <source>Search</source>
         <translation>Suche</translation>
@@ -1724,6 +1736,22 @@
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Programs (Enter, double click)</source>
+        <translation>Programme (Eingabe, Doppelklick)</translation>
+    </message>
+    <message>
+        <source>Run starts the file at once, Ask shows a question first, Open opens it in the application of its type.</source>
+        <translation>„Ausführen“ startet die Datei sofort, „Fragen“ zeigt zuerst eine Rückfrage, „Öffnen“ öffnet sie in der Anwendung ihres Typs.</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Ausführen</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
     <message>
         <location filename="../src/SettingsPanel.cpp" line="158"/>
         <source>by %1</source>

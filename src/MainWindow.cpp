@@ -1051,6 +1051,10 @@ void MainWindow::wirePane(FileSystemPane *p) {
   });
   connect(p, &FileSystemPane::openTerminalRequested, this, [this](const QString &dir) { openTerminal(dir); });
   connect(p, &FileSystemPane::message, this, [this](const QString &text) { banner_->showInfo(text, 2000); });
+  connect(p, &FileSystemPane::askRequested, this,
+          [this](const QString &text, const QString &label, std::function<void()> onAccept) {
+            banner_->ask(text, label, std::move(onAccept));
+          });
   connect(p, &FileSystemPane::vimStateChanged, this, [this](const QString &t) { vimChip_->setText(t); });
   connect(p, &FileSystemPane::tagsChanged, this, [this] {
     rebuildSidebar();

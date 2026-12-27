@@ -231,6 +231,18 @@
 <context>
     <name>FileSystemPane</name>
     <message>
+        <source>Run &quot;%1&quot;?</source>
+        <translation>Запустити «%1»?</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Запустити</translation>
+    </message>
+    <message>
+        <source>Could not start: %1</source>
+        <translation>Не вдалося запустити: %1</translation>
+    </message>
+    <message>
         <location filename="../src/FileSystemPane.cpp" line="1000"/>
         <source>Search</source>
         <translation>Пошук</translation>
@@ -1724,6 +1736,22 @@
 </context>
 <context>
     <name>QObject</name>
+    <message>
+        <source>Programs (Enter, double click)</source>
+        <translation>Програми (Enter, подвійний клац)</translation>
+    </message>
+    <message>
+        <source>Run starts the file at once, Ask shows a question first, Open opens it in the application of its type.</source>
+        <translation>«Запустити» запускає файл одразу, «Запитати» спочатку ставить питання, «Відкрити» відкриває його в програмі для його типу.</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Запустити</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Відкрити</translation>
+    </message>
     <message>
         <location filename="../src/SettingsPanel.cpp" line="158"/>
         <source>by %1</source>

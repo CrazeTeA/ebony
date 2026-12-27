@@ -571,7 +571,8 @@ public:
     const int side = std::max(16, o.decorationSize.width());
     const QRect icon(cell.center().x() - side / 2, cell.top() + 4, side, side);
     const auto kind =
-        isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
+        isDir ? mango::icons::Kind::Folder
+              : mango::icons::kindForFile(QFileInfo(idx.data(QFileSystemModel::FilePathRole).toString()));
     bool thumb = false;
     const auto *view = qobject_cast<const QAbstractItemView *>(o.widget);
     if (!isDir && fs != nullptr && view != nullptr && Settings::instance().flag(QStringLiteral("view/thumbnails")) &&
@@ -759,8 +760,7 @@ public:
       const int iconSide = listIconSide();
       const QRect icr(r.left() + 8, r.top() + (r.height() - iconSide) / 2, iconSide, iconSide);
       const QString name = idx.data().toString();
-      const auto kind =
-          isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
+      const auto kind = isDir ? mango::icons::Kind::Folder : mango::icons::kindForFile(fs_->fileInfo(srcName));
       mango::icons::paint(p, kind, icr);
       p->setPen(isDir ? accent : text);
       const QRect textRect(icr.right() + 8, r.top(), right - icr.right() - 8, r.height());
@@ -1587,6 +1587,21 @@ static void openInDefaultApp(const QString &path) {
   QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
+// A program: the execute bit plus an ELF header (an AppImage is one) or a "#!" line. The header is checked
+// because on FAT and NTFS every file has the execute bit.
+static bool isProgram(const QString &path) {
+  const QFileInfo fi(path);
+  if (!fi.isFile() || !fi.isExecutable()) {
+    return false;
+  }
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly)) {
+    return false;
+  }
+  const QByteArray head = f.read(4);
+  return head.startsWith("\x7f" "ELF") || head.startsWith("#!");
+}
+
 // A folder is entered. An archive is opened like a folder (a temporary extracted copy); "Open with" and the
 // "Archive" menu still open it in another program. Anything else goes to the default application.
 void FileSystemPane::activatePath(const QString &path, bool isDir) {
@@ -1599,6 +1614,25 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
   } else if (mango::archive::isArchive(path) &&
              QSettings().value(QStringLiteral("archives/openInside"), true).toBool()) {
     setPath(path); // the archive opens as a folder
+  } else if (!inTrash() && isProgram(path)) {
+    const QString mode = Settings::instance().text(QStringLiteral("files/openExecutable"));
+    if (mode == QLatin1String("open")) {
+      openInDefaultApp(path);
+      return;
+    }
+    const auto start = [this, path] {
+      const QFileInfo fi(path);
+      if (QProcess::startDetached(fi.absoluteFilePath(), {}, fi.absolutePath())) {
+        emit message(tr("Started: %1").arg(fi.fileName()));
+      } else {
+        emit message(tr("Could not start: %1").arg(fi.fileName()));
+      }
+    };
+    if (mode == QLatin1String("ask")) {
+      emit askRequested(tr("Run \"%1\"?").arg(QFileInfo(path).fileName()), tr("Run"), start);
+    } else {
+      start();
+    }
   } else {
     openInDefaultApp(path);
   }
