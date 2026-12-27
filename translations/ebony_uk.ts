@@ -771,6 +771,14 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Tags are not supported here, or the file cannot be changed</source>
+        <translation>Теги тут не підтримуються, або файл не можна змінити</translation>
+    </message>
+    <message>
+        <source>Tagged %1: %2 item(s)</source>
+        <translation>Тег %1: позначено об'єктів: %2</translation>
+    </message>
+    <message>
         <location filename="../src/MainWindow.cpp" line="503"/>
         <source>Open</source>
         <translation>Відкрити</translation>
