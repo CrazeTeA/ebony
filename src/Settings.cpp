@@ -57,6 +57,11 @@ Option fontPicker(const QString &key, const QString &page, const QString &sectio
   return o;
 }
 
+Option needs(Option o, const QString &key) {
+  o.dependsOn = key;
+  return o;
+}
+
 QString P(const char *id) { return QString::fromLatin1(id); }
 } // namespace
 
@@ -100,7 +105,6 @@ const QList<Option> &all() {
            false),
       flag(QStringLiteral("view/preview"), P("appearance"), QObject::tr("Layout"), QObject::tr("Preview panel"),
            QObject::tr("It hides itself in narrow windows."), true),
-      flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Layout"), QObject::tr("Sidebar"), QString(), true),
       choice(QStringLiteral("appearance/iconStyle"), P("appearance"), QObject::tr("Text and icons"), QObject::tr("Icons"),
              QObject::tr("Icons of the file lists: built-in ones or an icon theme of the system."), QStringLiteral("theme"),
              {QStringLiteral("theme"), QStringLiteral("color"), QStringLiteral("mono"), QStringLiteral("dots")},
@@ -131,6 +135,23 @@ const QList<Option> &all() {
            {QObject::tr("Fade and rise"), QObject::tr("Fade")}),
     flag(QStringLiteral("appearance/themeAnimation"), P("animation"), QObject::tr("Theme"),
          QObject::tr("Animate theme changes"), QObject::tr("The old look is wiped away by the new one."), true),
+      flag(QStringLiteral("view/sidebar"), P("appearance"), QObject::tr("Sidebar"), QObject::tr("Show the sidebar"),
+           QObject::tr("Ctrl+B also shows or hides it."), true),
+      needs(flag(QStringLiteral("sidebar/places"), P("appearance"), QObject::tr("Sidebar"), QObject::tr("Places"),
+                 QObject::tr("Home, Documents, Downloads, Pictures, Music and Videos."), true),
+            QStringLiteral("view/sidebar")),
+      needs(flag(QStringLiteral("sidebar/bookmarks"), P("appearance"), QObject::tr("Sidebar"), QObject::tr("Bookmarks"),
+                 QObject::tr("The folders you bookmarked."), true),
+            QStringLiteral("view/sidebar")),
+      needs(flag(QStringLiteral("sidebar/tags"), P("appearance"), QObject::tr("Sidebar"), QObject::tr("Tags"),
+                 QObject::tr("Colored tags and the filter by tag."), true),
+            QStringLiteral("view/sidebar")),
+      needs(flag(QStringLiteral("sidebar/drives"), P("appearance"), QObject::tr("Sidebar"), QObject::tr("Drives"),
+                 QObject::tr("Mounted disks and other drives."), true),
+            QStringLiteral("view/sidebar")),
+      needs(flag(QStringLiteral("sidebar/system"), P("appearance"), QObject::tr("Sidebar"),
+                 QObject::tr("System and trash"), QObject::tr("The root, /etc and the trash."), true),
+            QStringLiteral("view/sidebar")),
       flag(QStringLiteral("appearance/followSystem"), P("appearance"), QObject::tr("System theme"),
          QObject::tr("Follow the system theme"),
          QObject::tr("Switches between the two themes below when the system goes light or dark."), false),

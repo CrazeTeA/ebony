@@ -28,6 +28,7 @@ namespace settings {
         int max = 100;
         QString suffix;
         QString placeholder; // Text
+        QString dependsOn; // Bool key: this row is shown only while that option is on
         bool fontPicker = false; // Text: a list of the installed fonts instead of a field
     };
 

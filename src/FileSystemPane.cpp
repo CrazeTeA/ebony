@@ -57,6 +57,7 @@
 #include "InfoPanel.hpp"
 #include "OpenWith.hpp"
 #include <QFileDialog>
+#include "PickerDialog.hpp"
 #include <QIcon>
 #include <QMimeDatabase>
 #include <QSettings>
@@ -1228,8 +1229,22 @@ void FileSystemPane::setPath(const QString &dir) {
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
 }
 
+// A folder chosen in the picker of Ebony (the same card as the portal file chooser), not in a system dialog.
+static QString pickFolder(QWidget *parent, const QString &title, const QString &start) {
+  PickerOptions o;
+  o.kind = PickerOptions::Kind::Open;
+  o.title = title;
+  o.directory = true;
+  o.currentFolder = start;
+  PickerDialog dlg(o, parent);
+  if (dlg.exec() != QDialog::Accepted || dlg.chosen().isEmpty()) {
+    return QString();
+  }
+  return dlg.chosen().first();
+}
+
 void FileSystemPane::extractTo(const QStringList &archives) {
-  const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract to…"), path_, QFileDialog::ShowDirsOnly);
+  const QString dest = pickFolder(this, tr("Extract to…"), path_);
   if (!dest.isEmpty()) {
     emit archiveAction(QStringLiteral("extract-to"), archives, QDir::cleanPath(dest));
   }
@@ -1516,8 +1531,7 @@ void FileSystemPane::transferTo(bool move) {
   if (sel.isEmpty()) {
     return;
   }
-  const QString dest = QFileDialog::getExistingDirectory(this, move ? tr("Move to…") : tr("Copy to…"), path_,
-                                                         QFileDialog::ShowDirsOnly);
+  const QString dest = pickFolder(this, move ? tr("Move to…") : tr("Copy to…"), path_);
   if (dest.isEmpty()) {
     return;
   }
@@ -2783,7 +2797,7 @@ void FileSystemPane::showArchiveMenu(const QPoint &global) {
       });
     }
     menu.addAction(tr("Extract selected to…"), this, [this, archive, sel, here] {
-      const QString dest = QFileDialog::getExistingDirectory(this, tr("Extract to…"), here, QFileDialog::ShowDirsOnly);
+      const QString dest = pickFolder(this, tr("Extract to…"), here);
       if (!dest.isEmpty()) {
         emit archiveAction(QStringLiteral("extract-entries"), QStringList{archive, QDir::cleanPath(dest)} + sel,
                            QString());

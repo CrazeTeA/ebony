@@ -537,6 +537,48 @@ void showPopup(PickPopup *pop, QWidget *anchor) {
   pop->focusSearch();
 }
 
+// A group of rows that depends on another option: it grows and fades in, or fades and shrinks away.
+void fadeGroup(QWidget *box, bool show) {
+  const auto running = box->findChildren<QVariantAnimation *>(QString(), Qt::FindDirectChildrenOnly);
+  for (QVariantAnimation *x : running) {
+    x->stop();
+  }
+  if (!mango::anim::cards()) {
+    box->setGraphicsEffect(nullptr);
+    box->setMaximumHeight(QWIDGETSIZE_MAX);
+    box->setVisible(show);
+    return;
+  }
+  const int full = box->isVisible() ? box->height()
+                                    : (box->layout() != nullptr ? box->layout()->sizeHint().height() : box->sizeHint().height());
+  if (show && !box->isVisible()) {
+    box->setMaximumHeight(0);
+    box->show();
+  }
+  auto *fx = new QGraphicsOpacityEffect(box);
+  fx->setOpacity(show ? 0.0 : 1.0);
+  box->setGraphicsEffect(fx);
+  auto *a = new QVariantAnimation(box);
+  a->setStartValue(show ? 0.0 : 1.0);
+  a->setEndValue(show ? 1.0 : 0.0);
+  a->setDuration(mango::anim::scaled(show ? 200 : 140));
+  a->setEasingCurve(show ? QEasingCurve::OutCubic : QEasingCurve::InCubic);
+  const QPointer<QGraphicsOpacityEffect> guard(fx);
+  QObject::connect(a, &QVariantAnimation::valueChanged, box, [box, guard, full](const QVariant &v) {
+    const double t = v.toDouble();
+    if (guard) {
+      guard->setOpacity(t);
+    }
+    box->setMaximumHeight(qRound(full * t));
+  });
+  QObject::connect(a, &QAbstractAnimation::finished, box, [box, show] {
+    box->setGraphicsEffect(nullptr);
+    box->setMaximumHeight(QWIDGETSIZE_MAX);
+    box->setVisible(show);
+  });
+  a->start(QAbstractAnimation::DeleteWhenStopped);
+}
+
 // The title of an icon theme of the system by its id (the list of themes is read once).
 QString iconThemeTitle(const QString &id) {
   static const QList<QPair<QString, QString>> themes = mango::icons::systemThemes();
@@ -677,7 +719,23 @@ void SettingsPanel::addOptions(QVBoxLayout *lay, const QString &page) {
       lay->addSpacing(6);
       lay->addWidget(heading(section));
     }
-    addRow(lay, o);
+    if (o.dependsOn.isEmpty()) {
+      addRow(lay, o);
+      continue;
+    }
+    QWidget *box = plain(QStringLiteral("SettingsGroup"));
+    auto *inner = new QVBoxLayout(box);
+    inner->setContentsMargins(0, 0, 0, 0);
+    inner->setSpacing(10);
+    addRow(inner, o);
+    lay->addWidget(box);
+    const QString dep = o.dependsOn;
+    box->setVisible(Settings::instance().flag(dep));
+    connect(&Settings::instance(), &Settings::changed, box, [box, dep](const QString &key) {
+      if (key == dep) {
+        fadeGroup(box, Settings::instance().flag(dep));
+      }
+    });
   }
 }
 
