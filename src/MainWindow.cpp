@@ -1521,6 +1521,37 @@ void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, co
 // is chosen by the modifiers. The work is queued, not done on the GUI thread. When a name is taken
 // the new file is saved as name_copy (policy KeepBoth) without asking.
 void MainWindow::handleDrop(const QStringList &paths, const QString &destDir, int action) {
+  // Dropping on a tag of the sidebar: the files get the tag, nothing is copied or moved.
+  if (destDir.startsWith(QLatin1String("tag:"))) {
+    const QString tag = destDir.mid(4);
+    int done = 0;
+    int failed = 0;
+    for (const QString &raw : paths) {
+      const QString p = QDir::cleanPath(raw);
+      QStringList cur = mango::tags::readNow(p);
+      if (cur.contains(tag, Qt::CaseInsensitive)) {
+        continue; // it has the tag already
+      }
+      cur << tag;
+      if (mango::tags::write(p, cur)) {
+        ++done;
+      } else {
+        ++failed;
+      }
+    }
+    for (FileSystemPane *pane : allPanes()) {
+      const QList<QAbstractItemView *> views = pane->findChildren<QAbstractItemView *>();
+      for (QAbstractItemView *v : views) {
+        v->viewport()->update(); // the dot of the new tag appears at once
+      }
+    }
+    if (failed > 0) {
+      banner_->showInfo(tr("Tags are not supported here, or the file cannot be changed"), 4000);
+    } else if (done > 0) {
+      banner_->showInfo(tr("Tagged %1: %2 item(s)").arg(tag).arg(done), 2500);
+    }
+    return;
+  }
   const QString dest = QDir::cleanPath(destDir);
   QStringList ok;
   for (const QString &raw : paths) {
