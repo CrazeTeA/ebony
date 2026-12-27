@@ -1587,6 +1587,21 @@ static void openInDefaultApp(const QString &path) {
   QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
+// A program: the execute bit plus an ELF header (an AppImage is one) or a "#!" line. The header is checked
+// because on FAT and NTFS every file has the execute bit.
+static bool isProgram(const QString &path) {
+  const QFileInfo fi(path);
+  if (!fi.isFile() || !fi.isExecutable()) {
+    return false;
+  }
+  QFile f(path);
+  if (!f.open(QIODevice::ReadOnly)) {
+    return false;
+  }
+  const QByteArray head = f.read(4);
+  return head.startsWith("\x7f" "ELF") || head.startsWith("#!");
+}
+
 // A folder is entered. An archive is opened like a folder (a temporary extracted copy); "Open with" and the
 // "Archive" menu still open it in another program. Anything else goes to the default application.
 void FileSystemPane::activatePath(const QString &path, bool isDir) {
@@ -1599,6 +1614,34 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
   } else if (mango::archive::isArchive(path) &&
              QSettings().value(QStringLiteral("archives/openInside"), true).toBool()) {
     setPath(path); // the archive opens as a folder
+  } else if (!inTrash() && isProgram(path)) {
+    const QString mode = Settings::instance().text(QStringLiteral("files/openExecutable"));
+    bool run = mode == QLatin1String("run");
+    if (mode == QLatin1String("ask")) {
+      QMessageBox box(this);
+      box.setWindowTitle(tr("Run file"));
+      box.setText(tr("Run \"%1\"?").arg(QFileInfo(path).fileName()));
+      QPushButton *runBtn = box.addButton(tr("Run"), QMessageBox::AcceptRole);
+      QPushButton *openBtn = box.addButton(tr("Open"), QMessageBox::ActionRole);
+      box.addButton(QMessageBox::Cancel);
+      box.setDefaultButton(openBtn);
+      box.exec();
+      if (box.clickedButton() == runBtn) {
+        run = true;
+      } else if (box.clickedButton() != openBtn) {
+        return;
+      }
+    }
+    if (!run) {
+      openInDefaultApp(path);
+      return;
+    }
+    const QFileInfo fi(path);
+    if (QProcess::startDetached(fi.absoluteFilePath(), {}, fi.absolutePath())) {
+      emit message(tr("Started: %1").arg(fi.fileName()));
+    } else {
+      emit message(tr("Could not start: %1").arg(fi.fileName()));
+    }
   } else {
     openInDefaultApp(path);
   }

@@ -190,6 +190,11 @@ const QList<Option> &all() {
       choice(QStringLiteral("files/conflict"), P("files"), QObject::tr("Safety"), QObject::tr("When a name is taken (paste)"),
              QObject::tr("Keep both saves the new file as \"name copy.ext\"."), QStringLiteral("ask"),
              {QStringLiteral("ask"), QStringLiteral("keepboth")}, {QObject::tr("Ask"), QObject::tr("Keep both")}),
+      choice(QStringLiteral("files/openExecutable"), P("files"), QObject::tr("Safety"),
+             QObject::tr("Programs (Enter, double click)"),
+             QObject::tr("What happens to a file with the execute bit: run it, open it in an application, or ask."),
+             QStringLiteral("ask"), {QStringLiteral("ask"), QStringLiteral("run"), QStringLiteral("open")},
+             {QObject::tr("Ask"), QObject::tr("Run"), QObject::tr("Open")}),
       // ---- Keyboard ----
       flag(QStringLiteral("vimMode"), P("keyboard"), QObject::tr("Vim"), QObject::tr("Vim mode"),
            QObject::tr("h j k l, gg, G, yy, dd, p, v, c (menu), x (run), r (rename), D (trash), q (quit), Space and counts like 5j."), false),
