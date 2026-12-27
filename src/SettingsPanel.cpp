@@ -691,7 +691,7 @@ SettingsPanel::SettingsPanel(QWidget *host, PluginManager *plugins)
 QWidget *SettingsPanel::buildPage(const QString &id) {
   QWidget *w = plain(QStringLiteral("SettingsPage"));
   auto *lay = new QVBoxLayout(w);
-  lay->setContentsMargins(0, 4, 8, 4);
+  lay->setContentsMargins(0, 4, 18, 4);
   lay->setSpacing(10);
   if (id == QLatin1String("appearance")) {
     addThemes(lay);
