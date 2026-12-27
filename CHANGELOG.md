@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.1 - 2026-12-27
+
+### Added
+- Settings → Appearance → Sidebar: the sidebar and each of its sections (places, bookmarks, tags, drives, system and trash) can be switched off. The sections appear only while the sidebar is on, and the sidebar and the switches slide and fade when they change.
+
+### Changed
+- "Copy to", "Move to" and "Extract to" (also inside an archive) choose the folder in the Ebony picker instead of a system dialog.
+
+### Fixed
+- The side buttons of the mouse (back and forward) no longer select a file under the cursor and no longer drag it to another folder.
+
 ## 1.2.0 - 2026-12-25
 
 ### Added

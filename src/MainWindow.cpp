@@ -200,6 +200,42 @@ void styleMenu(QMenu &menu) {
                          .arg(surface.name(), elevated.name(), text.name(), textDim.name())) + mango::theme::themeQss); // the [qss] of the theme goes last
 }
 
+  // The sidebar grows out of the left edge or shrinks back into it; the list next to it follows its width.
+  // While it moves, the layout does not hide it (the property "sliding").
+  void slideSidebar(QWidget *sb, bool show) {
+    auto *old = sb->findChild<QVariantAnimation *>(QStringLiteral("SidebarSlide"), Qt::FindDirectChildrenOnly);
+    int full = sb->property("fullWidth").toInt();
+    if (old != nullptr) {
+      old->stop();
+      old->setObjectName(QString());
+    } else {
+      full = sb->maximumWidth();
+      sb->setProperty("fullWidth", full);
+    }
+    const int from = sb->isVisible() ? sb->width() : 1;
+    sb->setProperty("sliding", true);
+    if (show) {
+      sb->setFixedWidth(std::max(1, from));
+      sb->show();
+    }
+    auto *a = new QVariantAnimation(sb);
+    a->setObjectName(QStringLiteral("SidebarSlide"));
+    a->setStartValue(std::max(1, from));
+    a->setEndValue(show ? full : 1);
+    a->setDuration(mango::anim::scaled(220));
+    a->setEasingCurve(show ? QEasingCurve::OutCubic : QEasingCurve::InOutCubic);
+    QObject::connect(a, &QVariantAnimation::valueChanged, sb, [sb](const QVariant &v) { sb->setFixedWidth(std::max(1, v.toInt())); });
+    QObject::connect(a, &QAbstractAnimation::finished, sb, [sb, a, show, full] {
+      a->setObjectName(QString());
+      sb->setFixedWidth(full);
+      sb->setProperty("sliding", false);
+      if (!show) {
+        sb->hide();
+      }
+    });
+    a->start(QAbstractAnimation::DeleteWhenStopped);
+  }
+
   // Mouse side buttons: the lists accept the click themselves and it never reaches the window,
   // so the application sees it first.
   class MouseNav : public QObject {
@@ -207,20 +243,34 @@ void styleMenu(QMenu &menu) {
     MouseNav(QObject *parent, std::function<bool(QWidget *, bool)> go) : QObject(parent), go_(std::move(go)) {}
 
   protected:
+    // The whole click belongs to the history: the press goes back or forward, and the moves and the release while
+    // the button is held are not passed on (a list takes them for selecting or dragging the item under the cursor).
     bool eventFilter(QObject *o, QEvent *e) override {
-      if (e->type() != QEvent::MouseButtonPress) {
+      const QEvent::Type t = e->type();
+      if (t != QEvent::MouseButtonPress && t != QEvent::MouseButtonRelease && t != QEvent::MouseButtonDblClick &&
+          t != QEvent::MouseMove) {
         return false;
       }
       const auto *me = static_cast<QMouseEvent *>(e);
+      if (t == QEvent::MouseMove) {
+        return held_ && (me->buttons() & (Qt::BackButton | Qt::ForwardButton)) != 0;
+      }
       if (me->button() != Qt::BackButton && me->button() != Qt::ForwardButton) {
         return false;
       }
+      if (t == QEvent::MouseButtonRelease) {
+        const bool swallow = held_;
+        held_ = false;
+        return swallow;
+      }
       auto *w = qobject_cast<QWidget *>(o);
-      return w != nullptr && go_(w, me->button() == Qt::ForwardButton);
+      held_ = w != nullptr && go_(w, me->button() == Qt::ForwardButton); // a quick second click is a double click event
+      return held_;
     }
 
   private:
     std::function<bool(QWidget *, bool)> go_;
+    bool held_ = false;
   };
 
 // Theme change animation: a snapshot of the old look lies on top of the window and the new look shows
@@ -901,7 +951,12 @@ void MainWindow::onSettingChanged(const QString &key) {
   } else if (key == QLatin1String("view/preview")) {
     userPreview_ = st.flag(key);
     applyLayout();
+  } else if (key.startsWith(QLatin1String("sidebar/"))) {
+    rebuildSidebar();
   } else if (key == QLatin1String("view/sidebar")) {
+    if (!zen_ && isVisible() && mango::anim::enabled()) {
+      slideSidebar(sidebar_, Settings::instance().flag(key));
+    }
     userSidebar_ = st.flag(key);
     applyLayout();
   } else if (key == QLatin1String("view/zen")) {
@@ -1499,10 +1554,14 @@ void MainWindow::refreshDrives() {
 void MainWindow::rebuildSidebar() {
   using mango::icons::Kind;
   sidebar_->clear();
-  sidebar_->addSection(tr("Places"));
-  const auto place = [this](QStandardPaths::StandardLocation loc, const QString &label, Kind kind) {
+  Settings &st = Settings::instance();
+  const bool showPlaces = st.flag(QStringLiteral("sidebar/places"));
+  if (showPlaces) {
+    sidebar_->addSection(tr("Places"));
+  }
+  const auto place = [this, showPlaces](QStandardPaths::StandardLocation loc, const QString &label, Kind kind) {
     const QString p = QStandardPaths::writableLocation(loc);
-    if (!p.isEmpty() && QFileInfo::exists(p)) {
+    if (showPlaces && !p.isEmpty() && QFileInfo::exists(p)) {
       sidebar_->addPlace(label, p, kind);
     }
   };
@@ -1522,29 +1581,33 @@ void MainWindow::rebuildSidebar() {
       shownBookmarks << b;
     }
   }
-  if (!shownBookmarks.isEmpty()) {
+  if (st.flag(QStringLiteral("sidebar/bookmarks")) && !shownBookmarks.isEmpty()) {
     sidebar_->addSection(tr("Bookmarks"));
     for (const QString &b : std::as_const(shownBookmarks)) {
       const QString name = QFileInfo(b).fileName();
       sidebar_->addPlace(name.isEmpty() ? b : name, b, Kind::Folder);
     }
   }
-  sidebar_->addSection(tr("Tags"));
-  for (const QString &t : mango::tags::known()) {
-    sidebar_->addTag(t, mango::tags::color(t));
+  if (st.flag(QStringLiteral("sidebar/tags"))) {
+    sidebar_->addSection(tr("Tags"));
+    for (const QString &t : mango::tags::known()) {
+      sidebar_->addTag(t, mango::tags::color(t));
+    }
   }
-  if (!drives_.isEmpty()) {
+  if (st.flag(QStringLiteral("sidebar/drives")) && !drives_.isEmpty()) {
     sidebar_->addSection(tr("Drives"));
     for (const auto &d : drives_) {
       sidebar_->addPlace(d.first, d.second, Kind::Root);
     }
   }
-  sidebar_->addSection(tr("System"));
-  sidebar_->addPlace(tr("Root"), QStringLiteral("/"), Kind::Root);
-  sidebar_->addPlace(QStringLiteral("etc"), QStringLiteral("/etc"), Kind::Config);
-  const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash/files");
-  if (QFileInfo::exists(trash)) {
-    sidebar_->addPlace(tr("Trash"), trash, Kind::Trash);
+  if (st.flag(QStringLiteral("sidebar/system"))) {
+    sidebar_->addSection(tr("System"));
+    sidebar_->addPlace(tr("Root"), QStringLiteral("/"), Kind::Root);
+    sidebar_->addPlace(QStringLiteral("etc"), QStringLiteral("/etc"), Kind::Config);
+    const QString trash = QDir::homePath() + QStringLiteral("/.local/share/Trash/files");
+    if (QFileInfo::exists(trash)) {
+      sidebar_->addPlace(tr("Trash"), trash, Kind::Trash);
+    }
   }
   if (active_ != nullptr) {
     sidebar_->setCurrentPath(active_->path());
@@ -1596,7 +1659,9 @@ void MainWindow::applyLayoutBase() {
     // The width of the splitter is only known after the layout pass.
     QTimer::singleShot(0, this, [this] { fitPreview(root_, preview_); });
   }
-  sidebar_->setVisible(l.sidebarVisible);
+  if (!sidebar_->property("sliding").toBool()) {
+    sidebar_->setVisible(l.sidebarVisible);
+  }
   sidebar_->setCollapsed(l.sidebarCollapsed);
   compact_ = l.compactCols;
   for (FileSystemPane *p : allPanes()) {

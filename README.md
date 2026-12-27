@@ -5,12 +5,12 @@ A keyboard-first file manager for Linux, written in C++20 with Qt 6.
 Ebony is built around a few ideas: everything is reachable from the keyboard (a command palette, optional Vim keys,
 sensible shortcuts), file operations never block the window, and the look is yours to change (themes and plugins).
 
-> Version 1.1.0. The interface is available in English, Russian, Ukrainian and German.
+> Version 1.2.1. The interface is available in English, Russian, Ukrainian and German.
 
 ## Features
 
 - **Panes and tabs.** Single or dual pane (`Ctrl+\`), tabs per pane, back / forward history, breadcrumb path bar you can edit (`Ctrl+L`).
-- **Sidebar.** Places, bookmarks (`Ctrl+D`) and drives; new drives appear on their own.
+- **Sidebar.** Places, bookmarks (`Ctrl+D`), tags and drives; new drives appear on their own. Every section can be switched off in Settings → Appearance, and the sidebar slides in and out.
 - **List and grid views**, per-folder sort order, rubber-band selection, drag and drop (copy by default, `Shift` moves, `Ctrl+Shift` links).
 - **Command palette** (`Ctrl+K`) with fuzzy search over every command, recent folders, themes and plugin commands.
 - **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `c` (context menu), `x` (run executables), `q` (quit), `Space`; press `?` in the list for help.
