@@ -13,7 +13,7 @@ sensible shortcuts), file operations never block the window, and the look is you
 - **Sidebar.** Places, bookmarks (`Ctrl+D`), tags and drives; new drives appear on their own. Every section can be switched off in Settings → Appearance, and the sidebar slides in and out.
 - **List and grid views**, per-folder sort order, rubber-band selection, drag and drop (copy by default, `Shift` moves, `Ctrl+Shift` links).
 - **Command palette** (`Ctrl+K`) with fuzzy search over every command, recent folders, themes and plugin commands.
-- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `c` (context menu), `x` (run executables), `q` (quit), `Space`; press `?` in the list for help.
+- **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `c` (context menu), `x` (run executables), `r` (rename), `D` (move to trash), `q` (quit), `Space`; press `?` in the list for help.
 - **Fast search** in the current folder (`Ctrl+F` or `/`) with a live index and highlighted matches.
 - **Operations queue** for copy, move, delete and restore: progress, pause, cancel, and a conflict dialog (Replace / Skip / Keep both, optionally for all).
 - **Trash** with restore and permanent delete; the confirmation before moving to the trash can be switched off.

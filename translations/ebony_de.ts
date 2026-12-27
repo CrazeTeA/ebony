@@ -2108,8 +2108,8 @@
     </message>
     <message>
         <location filename="../src/Settings.cpp" line="195"/>
-        <source>h j k l, gg, G, yy, dd, p, v, c (menu), x (run), q (quit), Space and counts like 5j.</source>
-        <translation>h j k l, gg, G, yy, dd, p, v, c (Menü), x (Ausführen), q (Beenden), Leertaste und Zähler wie 5j.</translation>
+        <source>h j k l, gg, G, yy, dd, p, v, c (menu), x (run), r (rename), D (trash), q (quit), Space and counts like 5j.</source>
+        <translation>h j k l, gg, G, yy, dd, p, v, c (Menü), x (Ausführen), r (Umbenennen), D (Papierkorb), q (Beenden), Leertaste und Zähler wie 5j.</translation>
     </message>
     <message>
         <source>h j k l, gg, G, yy, dd, p, v, q (quit), Space and counts like 5j.</source>
