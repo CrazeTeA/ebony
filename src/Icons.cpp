@@ -22,6 +22,7 @@ const QColor kYellow{0xE5, 0xC0, 0x7B};
 const QColor kPurple{0xBB, 0x9A, 0xF7};
 const QColor kPink{0xF7, 0x76, 0x8E};
 const QColor kTeal{0x7D, 0xCF, 0xFF};
+const QColor kGreen{0x9E, 0xCE, 0x6A};
 
 QPolygonF poly(std::initializer_list<QPointF> pts) {
   QPolygonF pg;
@@ -51,6 +52,17 @@ Kind kindForSuffix(const QString &s) {
     return m;
   }();
   return map.value(s, Kind::File);
+}
+
+Kind kindForFile(const QFileInfo &fi) {
+  const QString suffix = fi.suffix().toLower();
+  static const QStringList programs = {QStringLiteral("sh"), QStringLiteral("bash"), QStringLiteral("zsh"),
+                                       QStringLiteral("py"), QStringLiteral("pl"), QStringLiteral("rb"),
+                                       QStringLiteral("appimage"), QStringLiteral("run"), QStringLiteral("bin")};
+  if ((suffix.isEmpty() || programs.contains(suffix)) && fi.isFile() && fi.isExecutable()) {
+    return Kind::Program;
+  }
+  return kindForSuffix(suffix);
 }
 
 // The Dots style (the Nothing look): the icon is drawn small in the Mono style, and every cell it fills becomes a
@@ -132,6 +144,7 @@ static void paintBuiltin(QPainter *p, Kind kind, const QRect &r) {
   const QColor kPurple = mono ? textDim : mango::icons::kPurple;
   const QColor kPink = mono ? textDim : mango::icons::kPink;
   const QColor kTeal = mono ? textDim : mango::icons::kTeal;
+  const QColor kGreen = mono ? textDim : mango::icons::kGreen;
   p->save();
   p->setRenderHint(QPainter::Antialiasing);
   const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
@@ -238,6 +251,12 @@ static void paintBuiltin(QPainter *p, Kind kind, const QRect &r) {
     fill(textDim);
     p->drawEllipse(R(.74, .46, .1, .12));
     break;
+  case Kind::Program: // a small terminal window with a prompt
+    outline(kGreen);
+    p->drawRoundedRect(R(0, .12, 1, .76), 2, 2);
+    p->drawPolyline(poly({P(.22, .36), P(.4, .5), P(.22, .64)}));
+    p->drawLine(P(.5, .66), P(.78, .66));
+    break;
   case Kind::Trash:
     outline(textDim);
     p->drawLine(P(.1, .2), P(.9, .2));
@@ -277,6 +296,7 @@ QIcon themedIcon(Kind k) {
   case Kind::Videos: names = L({"folder-videos", "folder"}); break;
   case Kind::Root: names = L({"drive-harddisk", "computer"}); break;
   case Kind::Trash: names = L({"user-trash", "edit-delete"}); break;
+  case Kind::Program: names = L({"application-x-executable", "utilities-terminal"}); break;
   }
   for (const QString &n : names) {
     if (QIcon::hasThemeIcon(n)) {

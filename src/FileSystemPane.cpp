@@ -571,7 +571,8 @@ public:
     const int side = std::max(16, o.decorationSize.width());
     const QRect icon(cell.center().x() - side / 2, cell.top() + 4, side, side);
     const auto kind =
-        isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
+        isDir ? mango::icons::Kind::Folder
+              : mango::icons::kindForFile(QFileInfo(idx.data(QFileSystemModel::FilePathRole).toString()));
     bool thumb = false;
     const auto *view = qobject_cast<const QAbstractItemView *>(o.widget);
     if (!isDir && fs != nullptr && view != nullptr && Settings::instance().flag(QStringLiteral("view/thumbnails")) &&
@@ -759,8 +760,7 @@ public:
       const int iconSide = listIconSide();
       const QRect icr(r.left() + 8, r.top() + (r.height() - iconSide) / 2, iconSide, iconSide);
       const QString name = idx.data().toString();
-      const auto kind =
-          isDir ? mango::icons::Kind::Folder : mango::icons::kindForSuffix(QFileInfo(name).suffix().toLower());
+      const auto kind = isDir ? mango::icons::Kind::Folder : mango::icons::kindForFile(fs_->fileInfo(srcName));
       mango::icons::paint(p, kind, icr);
       p->setPen(isDir ? accent : text);
       const QRect textRect(icr.right() + 8, r.top(), right - icr.right() - 8, r.height());
@@ -1616,31 +1616,22 @@ void FileSystemPane::activatePath(const QString &path, bool isDir) {
     setPath(path); // the archive opens as a folder
   } else if (!inTrash() && isProgram(path)) {
     const QString mode = Settings::instance().text(QStringLiteral("files/openExecutable"));
-    bool run = mode == QLatin1String("run");
-    if (mode == QLatin1String("ask")) {
-      QMessageBox box(this);
-      box.setWindowTitle(tr("Run file"));
-      box.setText(tr("Run \"%1\"?").arg(QFileInfo(path).fileName()));
-      QPushButton *runBtn = box.addButton(tr("Run"), QMessageBox::AcceptRole);
-      QPushButton *openBtn = box.addButton(tr("Open"), QMessageBox::ActionRole);
-      box.addButton(QMessageBox::Cancel);
-      box.setDefaultButton(openBtn);
-      box.exec();
-      if (box.clickedButton() == runBtn) {
-        run = true;
-      } else if (box.clickedButton() != openBtn) {
-        return;
-      }
-    }
-    if (!run) {
+    if (mode == QLatin1String("open")) {
       openInDefaultApp(path);
       return;
     }
-    const QFileInfo fi(path);
-    if (QProcess::startDetached(fi.absoluteFilePath(), {}, fi.absolutePath())) {
-      emit message(tr("Started: %1").arg(fi.fileName()));
+    const auto start = [this, path] {
+      const QFileInfo fi(path);
+      if (QProcess::startDetached(fi.absoluteFilePath(), {}, fi.absolutePath())) {
+        emit message(tr("Started: %1").arg(fi.fileName()));
+      } else {
+        emit message(tr("Could not start: %1").arg(fi.fileName()));
+      }
+    };
+    if (mode == QLatin1String("ask")) {
+      emit askRequested(tr("Run \"%1\"?").arg(QFileInfo(path).fileName()), tr("Run"), start);
     } else {
-      emit message(tr("Could not start: %1").arg(fi.fileName()));
+      start();
     }
   } else {
     openInDefaultApp(path);
