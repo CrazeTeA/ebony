@@ -982,7 +982,7 @@ void SettingsPanel::addShortcuts(QVBoxLayout *lay) {
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},
       {QStringLiteral("focusSidebar"), tr("Focus the sidebar")},
-      {QStringLiteral("bookmark"), tr("Bookmark this folder")},
+      {QStringLiteral("bookmark"), tr("Bookmark")},
       {QStringLiteral("toggleTheme"), tr("Next theme")},
       {QStringLiteral("up"), tr("Parent folder")},
       {QStringLiteral("back"), tr("Back")},

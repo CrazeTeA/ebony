@@ -2317,7 +2317,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
     add(*sub, tr("Search in this folder"), QStringLiteral("/"), true, [this] { startSearch(); });
     add(*sub, tr("Open terminal here"), QStringLiteral("F4"), true, [this] { emit openTerminalRequested(path_); });
     add(*sub, tr("Paste as symlinks"), QString(), canPaste, [this] { emit pasteLinksRequested(); });
-    add(*sub, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
+    add(*sub, tr("Bookmark"), keymap::hint(QStringLiteral("bookmark")), true,
         [this] { emit bookmarkRequested(); });
     add(*sub, tr("Copy folder path"), QString(), true, [copyPaths, p = path_] { copyPaths(QStringList{p}); });
     add(*sub, tr("Folder properties"), QString(), true, [this, p = path_] { showProperties(QStringList{p}); });
@@ -2336,7 +2336,7 @@ void FileSystemPane::showContextMenu(const QPoint &viewportPos, const QPoint &gl
       QProcess::startDetached(QCoreApplication::applicationFilePath(), {QStringLiteral("--new-instance"), p});
     });
     menu.addSeparator();
-    add(menu, tr("Bookmark this folder"), keymap::hint(QStringLiteral("bookmark")), true,
+    add(menu, tr("Bookmark"), keymap::hint(QStringLiteral("bookmark")), true,
         [this] { emit bookmarkRequested(); });
     add(menu, tr("Open in new tab"), keymap::hint(QStringLiteral("newTab")), true,
         [this] { emit openInNewTabRequested(path_); });

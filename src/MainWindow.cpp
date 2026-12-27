@@ -1234,16 +1234,34 @@ void MainWindow::goForward() {
 }
 
 // Add the current folder to the bookmarks, or remove it if it is already there.
+// Bookmarks the selected folders; without a selection, the folder under the cursor, and when there is no
+// folder there, the open one. If every target is already a bookmark they are removed, otherwise the missing
+// ones are added.
 void MainWindow::toggleBookmark() {
-  const QString dir = active_->path();
-  const QString name = QFileInfo(dir).fileName().isEmpty() ? dir : QFileInfo(dir).fileName();
-  if (bookmarks_.contains(dir)) {
-    bookmarks_.removeAll(dir);
-    banner_->showInfo(tr("Bookmark removed: %1").arg(name), 2000);
-  } else {
-    bookmarks_.append(dir);
-    banner_->showInfo(tr("Bookmark added: %1").arg(name), 2000);
+  QStringList dirs;
+  for (const QString &p : active_->selectedPaths()) {
+    if (QFileInfo(p).isDir() && !dirs.contains(p)) {
+      dirs.append(p);
+    }
   }
+  if (dirs.isEmpty()) {
+    const QString cur = active_->currentFile();
+    dirs.append(!cur.isEmpty() && QFileInfo(cur).isDir() ? cur : active_->path());
+  }
+  bool allMarked = true;
+  for (const QString &d : std::as_const(dirs)) {
+    allMarked = allMarked && bookmarks_.contains(d);
+  }
+  for (const QString &d : std::as_const(dirs)) {
+    if (allMarked) {
+      bookmarks_.removeAll(d);
+    } else if (!bookmarks_.contains(d)) {
+      bookmarks_.append(d);
+    }
+  }
+  const QString first = QFileInfo(dirs.first()).fileName().isEmpty() ? dirs.first() : QFileInfo(dirs.first()).fileName();
+  const QString what = dirs.size() == 1 ? first : tr("%1 items").arg(dirs.size());
+  banner_->showInfo(allMarked ? tr("Bookmark removed: %1").arg(what) : tr("Bookmark added: %1").arg(what), 2000);
   saveStore();
   rebuildSidebar();
   registerBookmarks();
@@ -1739,7 +1757,7 @@ void MainWindow::setupCommands() {
   reg(QStringLiteral("nav.back"), tr("Back"), keymap::hint(QStringLiteral("back")), [this] { goBack(); });
   reg(QStringLiteral("nav.forward"), tr("Forward"), keymap::hint(QStringLiteral("forward")),
       [this] { goForward(); });
-  reg(QStringLiteral("nav.bookmark"), tr("Toggle bookmark for this folder"), keymap::hint(QStringLiteral("bookmark")),
+  reg(QStringLiteral("nav.bookmark"), tr("Toggle bookmark"), keymap::hint(QStringLiteral("bookmark")),
       [this] { toggleBookmark(); });
   reg(QStringLiteral("nav.filter"), tr("Search in this folder"), QStringLiteral("/"),
       [this] { active_->startFilter(); });

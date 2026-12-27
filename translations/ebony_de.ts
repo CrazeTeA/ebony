@@ -584,8 +584,8 @@
     <message>
         <location filename="../src/FileSystemPane.cpp" line="2320"/>
         <location filename="../src/FileSystemPane.cpp" line="2339"/>
-        <source>Bookmark this folder</source>
-        <translation>Ordner als Lesezeichen merken</translation>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
     </message>
     <message>
         <location filename="../src/FileSystemPane.cpp" line="2322"/>
@@ -1109,8 +1109,8 @@
     </message>
     <message>
         <location filename="../src/MainWindow.cpp" line="1728"/>
-        <source>Toggle bookmark for this folder</source>
-        <translation>Lesezeichen für diesen Ordner umschalten</translation>
+        <source>Toggle bookmark</source>
+        <translation>Lesezeichen umschalten</translation>
     </message>
     <message>
         <location filename="../src/MainWindow.cpp" line="1730"/>
@@ -2520,8 +2520,8 @@
     </message>
     <message>
         <location filename="../src/SettingsPanel.cpp" line="985"/>
-        <source>Bookmark this folder</source>
-        <translation>Ordner als Lesezeichen merken</translation>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
     </message>
     <message>
         <location filename="../src/SettingsPanel.cpp" line="986"/>
@@ -2700,8 +2700,8 @@
     </message>
     <message>
         <location filename="../src/ShortcutsPanel.cpp" line="75"/>
-        <source>Bookmark this folder</source>
-        <translation>Ordner als Lesezeichen merken</translation>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
     </message>
     <message>
         <location filename="../src/ShortcutsPanel.cpp" line="76"/>
