@@ -67,8 +67,19 @@ jobs:
           name: Ebony-AppImage
           path: Ebony-*-x86_64.AppImage
 
+      - name: Release notes from the changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          echo "V=$V" >> "$GITHUB_ENV"
+          awk -v v="$V" '$0 ~ "^## "v" " {f=1; next} /^## /{f=0} f' CHANGELOG.md > RELEASE_NOTES.md
+          test -s RELEASE_NOTES.md || { echo "CHANGELOG.md has no section for $V"; exit 1; }
+          cat RELEASE_NOTES.md
+
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: Ebony ${{ env.V }}
+          body_path: RELEASE_NOTES.md
           files: Ebony-*-x86_64.AppImage
