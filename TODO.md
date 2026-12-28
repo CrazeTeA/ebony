@@ -1,21 +1,8 @@
 # Ebony: plans
 
-Versions follow semantic versioning: new features raise the second number (1.3.0), fixes the third (1.2.3).
+Versions follow semantic versioning: new features raise the second number (1.4.0), fixes the third (1.3.1).
 The first number changes only when something that worked before stops working (an old `ebony.conf`,
 an old plugin, a key binding that was taken away).
-
-## 1.3.0: keyboard, files, tags
-
-- [ ] Vim: `r` renames the current file.
-- [ ] Vim: `D` (Shift+D) moves the selection to the trash, so the hand stays off the Delete key.
-      Check that it does not clash with `dd`.
-- [ ] Run executable files from the normal mode: Enter or double click starts a file that has the execute
-      bit (Selena Batcher opens in Kate now). Vim `x` already does it since 1.2.0. Ask first for files that
-      are not from a known place; scripts and AppImages included.
-- [ ] Tags: drag a file onto a tag in the sidebar to mark it with that tag.
-- [ ] Bindable shortcut for the list / grid switch, Ctrl + mouse wheel changes the size of the items.
-- [ ] Release workflow (`appimage.yml`): take the title and the notes of a release from `CHANGELOG.md`
-      so that `gh release edit` is not needed.
 
 ## 1.4.0: drives
 
