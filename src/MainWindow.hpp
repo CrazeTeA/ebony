@@ -73,6 +73,7 @@ private:
   void registerBookmarks();
   void rebuildRecents();
   void refreshDrives();
+  void ejectDrive(const QString &mountPoint); // unmounts the whole drive and switches it off
   void setupCommands();
   void setActivePane(FileSystemPane *pane);
   void toggleVim();

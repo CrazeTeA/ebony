@@ -517,6 +517,13 @@ MainWindow::MainWindow() {
     if (path.isEmpty()) {
       return; // section header
     }
+    if (path.startsWith(QLatin1String("udisks:"))) { // a drive that is not mounted
+      QMenu driveMenu(this);
+      styleMenu(driveMenu);
+      driveMenu.addAction(tr("Mount"), this, [this, path] { emit sidebar_->pathRequested(path); });
+      driveMenu.exec(sidebar_->viewport()->mapToGlobal(vp));
+      return;
+    }
     if (path.startsWith(QLatin1String("tag:"))) { // a tag: its colour, its place in the list
       const QString tagName = path.mid(4);
       QMenu tagMenu(this);
@@ -580,6 +587,13 @@ MainWindow::MainWindow() {
         registerBookmarks();
         banner_->showInfo(tr("Bookmark removed"), 2000);
       });
+    }
+    for (const auto &v : mango::udisks::removableVolumes()) { // a quick call: "Eject" only for removable drives
+      if (!v.mountPoint.isEmpty() && QDir::cleanPath(v.mountPoint) == QDir::cleanPath(path)) {
+        menu.addSeparator();
+        menu.addAction(tr("Eject"), this, [this, path] { ejectDrive(path); });
+        break;
+      }
     }
     if (!isProtectedFolder(path) && QFileInfo(path).isDir()) {
       menu.addSeparator();
@@ -1642,6 +1656,65 @@ void MainWindow::refreshDrives() {
     return;
   }
   drivesWatcher_.setFuture(QtConcurrent::run(listDrives));
+}
+
+void MainWindow::ejectDrive(const QString &mountPoint) {
+  const QString mp = QDir::cleanPath(mountPoint);
+  const QList<mango::udisks::Volume> all = mango::udisks::removableVolumes();
+  QString drive;
+  bool canPowerOff = false;
+  for (const auto &v : all) {
+    if (!v.mountPoint.isEmpty() && QDir::cleanPath(v.mountPoint) == mp) {
+      drive = v.drive;
+      canPowerOff = v.canPowerOff;
+    }
+  }
+  if (drive.isEmpty()) {
+    return;
+  }
+  QList<mango::udisks::Volume> group; // all the volumes of this drive: a stick can have several
+  for (const auto &v : all) {
+    if (v.drive == drive) {
+      group.push_back(v);
+    }
+  }
+  // A panel that stands inside the drive leaves it, or the unmount fails: the target is busy.
+  for (const auto &v : group) {
+    if (v.mountPoint.isEmpty()) {
+      continue;
+    }
+    const QString m = QDir::cleanPath(v.mountPoint);
+    for (FileSystemPane *p : allPanes()) {
+      const QString cur = QDir::cleanPath(p->path());
+      if (cur == m || cur.startsWith(m + QLatin1Char('/'))) {
+        p->setPath(QDir::homePath());
+      }
+    }
+  }
+  banner_->showBusy(tr("Ejecting…"));
+  auto *w = new QFutureWatcher<QPair<bool, QString>>(this);
+  connect(w, &QFutureWatcherBase::finished, this, [this, w] {
+    const QPair<bool, QString> r = w->result();
+    w->deleteLater();
+    refreshDrives();
+    if (r.first) {
+      banner_->showInfo(tr("Safe to remove the drive"), 3000);
+    } else {
+      banner_->showInfo(tr("Cannot eject: %1").arg(r.second), 5000);
+    }
+  });
+  w->setFuture(QtConcurrent::run([group, drive, canPowerOff] {
+    QString err;
+    for (const auto &v : group) {
+      if (!v.mountPoint.isEmpty() && !mango::udisks::unmount(v.object, &err)) {
+        return QPair<bool, QString>(false, err);
+      }
+    }
+    if (canPowerOff && !mango::udisks::powerOff(drive, &err)) {
+      return QPair<bool, QString>(false, err);
+    }
+    return QPair<bool, QString>(true, QString());
+  }));
 }
 
 void MainWindow::rebuildSidebar() {

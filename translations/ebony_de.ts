@@ -771,6 +771,26 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Mount</source>
+        <translation>Einhängen</translation>
+    </message>
+    <message>
+        <source>Eject</source>
+        <translation>Auswerfen</translation>
+    </message>
+    <message>
+        <source>Ejecting…</source>
+        <translation>Auswerfen…</translation>
+    </message>
+    <message>
+        <source>Cannot eject: %1</source>
+        <translation>Auswerfen fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+        <source>Safe to remove the drive</source>
+        <translation>Das Laufwerk kann entfernt werden</translation>
+    </message>
+    <message>
         <source>Mounting…</source>
         <translation>Einhängen…</translation>
     </message>

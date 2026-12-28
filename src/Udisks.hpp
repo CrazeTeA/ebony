@@ -19,4 +19,9 @@ QList<Volume> removableVolumes();
 
 // Mounts the volume. Gives the mount point, or an empty string and the reason in `error`.
 QString mount(const QString &object, QString *error = nullptr);
+
+// Unmounts a volume (Filesystem.Unmount). false and the reason in `error` if it fails, e.g. the target is busy.
+bool unmount(const QString &object, QString *error = nullptr);
+// Safely removes the drive: it is switched off (Drive.PowerOff), so it can be pulled out.
+bool powerOff(const QString &drive, QString *error = nullptr);
 } // namespace mango::udisks

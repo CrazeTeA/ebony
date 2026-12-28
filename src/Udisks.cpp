@@ -1,3 +1,9 @@
+#include <QDBusConnection>
+#include <QDBusError>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QUuid>
+#include <QVariantMap>
 #include "Udisks.hpp"
 #include <QByteArrayList>
 #include <QDBusArgument>
@@ -131,5 +137,38 @@ QString mount(const QString &object, QString *error) {
     }
     return reply.value();
   });
+}
+
+static bool callVoid(const QString &object, const QString &iface, const QString &method, QString *error) {
+  const QString name = QStringLiteral("ebony-udisks-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+  bool ok = false;
+  {
+    QDBusConnection bus = QDBusConnection::connectToBus(QDBusConnection::SystemBus, name);
+    QDBusInterface i(QStringLiteral("org.freedesktop.UDisks2"), object, iface, bus);
+    if (!i.isValid()) {
+      if (error != nullptr) {
+        *error = i.lastError().message();
+      }
+    } else {
+      const QDBusMessage reply = i.call(method, QVariantMap());
+      if (reply.type() == QDBusMessage::ErrorMessage) {
+        if (error != nullptr) {
+          *error = reply.errorMessage();
+        }
+      } else {
+        ok = true;
+      }
+    }
+  }
+  QDBusConnection::disconnectFromBus(name);
+  return ok;
+}
+
+bool unmount(const QString &object, QString *error) {
+  return callVoid(object, QStringLiteral("org.freedesktop.UDisks2.Filesystem"), QStringLiteral("Unmount"), error);
+}
+
+bool powerOff(const QString &drive, QString *error) {
+  return callVoid(drive, QStringLiteral("org.freedesktop.UDisks2.Drive"), QStringLiteral("PowerOff"), error);
 }
 } // namespace mango::udisks
