@@ -771,6 +771,26 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Mount</source>
+        <translation>Змонтувати</translation>
+    </message>
+    <message>
+        <source>Eject</source>
+        <translation>Витягнути</translation>
+    </message>
+    <message>
+        <source>Ejecting…</source>
+        <translation>Витягування…</translation>
+    </message>
+    <message>
+        <source>Cannot eject: %1</source>
+        <translation>Не вдалося витягнути: %1</translation>
+    </message>
+    <message>
+        <source>Safe to remove the drive</source>
+        <translation>Диск можна виймати</translation>
+    </message>
+    <message>
         <source>Mounting…</source>
         <translation>Монтування…</translation>
     </message>
