@@ -771,6 +771,22 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Mounting…</source>
+        <translation>Einhängen…</translation>
+    </message>
+    <message>
+        <source>Cannot mount: %1</source>
+        <translation>Einhängen fehlgeschlagen: %1</translation>
+    </message>
+    <message>
+        <source>Mounted: %1</source>
+        <translation>Eingehängt: %1</translation>
+    </message>
+    <message>
+        <source>Mount the drive first</source>
+        <translation>Das Laufwerk zuerst einhängen</translation>
+    </message>
+    <message>
         <source>Tags are not supported here, or the file cannot be changed</source>
         <translation>Tags werden hier nicht unterstützt, oder die Datei kann nicht geändert werden</translation>
     </message>

@@ -40,7 +40,8 @@ add_executable(ebony
         src/FileManagerService.cpp
         src/ShortcutsPanel.cpp
         src/TagPanel.cpp
-        src/Tags.cpp)
+        src/Tags.cpp
+        src/Udisks.cpp)
 
 target_compile_options(ebony PRIVATE
         -Wall -Wextra -Wpedantic
