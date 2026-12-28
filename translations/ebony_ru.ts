@@ -771,6 +771,22 @@
 <context>
     <name>MainWindow</name>
     <message>
+        <source>Mounting…</source>
+        <translation>Монтирование…</translation>
+    </message>
+    <message>
+        <source>Cannot mount: %1</source>
+        <translation>Не удалось смонтировать: %1</translation>
+    </message>
+    <message>
+        <source>Mounted: %1</source>
+        <translation>Смонтировано: %1</translation>
+    </message>
+    <message>
+        <source>Mount the drive first</source>
+        <translation>Сначала смонтируйте диск</translation>
+    </message>
+    <message>
         <source>Tags are not supported here, or the file cannot be changed</source>
         <translation>Теги здесь не поддерживаются, или файл нельзя изменить</translation>
     </message>

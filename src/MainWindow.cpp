@@ -1,4 +1,6 @@
 #include "Tags.hpp"
+#include "Udisks.hpp"
+#include <QSet>
 #include "MainWindow.hpp"
 #include "Archive.hpp"
 #include "Banner.hpp"
@@ -159,6 +161,16 @@ DriveList listDrives() {
       label = dev.section(QLatin1Char('/'), -1);
     }
     out.push_back({label, root});
+  }
+  // Removable drives that are not mounted yet (the mounted ones are listed above): "udisks:<object>".
+  QSet<QString> mountedDevices;
+  for (const QStorageInfo &m : QStorageInfo::mountedVolumes()) {
+    mountedDevices.insert(QString::fromUtf8(m.device()));
+  }
+  for (const auto &v : mango::udisks::removableVolumes()) {
+    if (v.mountPoint.isEmpty() && !mountedDevices.contains(v.device)) {
+      out.push_back({v.label, QStringLiteral("udisks:") + v.object});
+    }
   }
   return out;
 }
@@ -458,6 +470,29 @@ MainWindow::MainWindow() {
   startup::mark("preview panel");
 
   connect(sidebar_, &Sidebar::pathRequested, this, [this](const QString &p) {
+    if (p.startsWith(QLatin1String("udisks:"))) { // a drive that is not mounted: mount it, then open it
+      const QString obj = p.mid(7);
+      banner_->showBusy(tr("Mounting…"));
+      auto *w = new QFutureWatcher<QPair<QString, QString>>(this);
+      connect(w, &QFutureWatcherBase::finished, this, [this, w] {
+        const QPair<QString, QString> r = w->result();
+        w->deleteLater();
+        refreshDrives();
+        if (r.first.isEmpty()) {
+          banner_->showInfo(tr("Cannot mount: %1").arg(r.second), 4000);
+          return;
+        }
+        banner_->showInfo(tr("Mounted: %1").arg(r.first), 2000);
+        active_->setPath(r.first);
+        active_->focusView();
+      });
+      w->setFuture(QtConcurrent::run([obj] {
+        QString err;
+        const QString mp = mango::udisks::mount(obj, &err);
+        return QPair<QString, QString>(mp, err);
+      }));
+      return;
+    }
     if (p.startsWith(QLatin1String("tag:"))) {
       active_->showTag(p.mid(4));
       active_->focusView();
@@ -1521,6 +1556,10 @@ void MainWindow::onArchiveAction(FileSystemPane *pane, const QString &action, co
 // is chosen by the modifiers. The work is queued, not done on the GUI thread. When a name is taken
 // the new file is saved as name_copy (policy KeepBoth) without asking.
 void MainWindow::handleDrop(const QStringList &paths, const QString &destDir, int action) {
+  if (destDir.startsWith(QLatin1String("udisks:"))) {
+    banner_->showInfo(tr("Mount the drive first"), 2500);
+    return;
+  }
   // Dropping on a tag of the sidebar: the files get the tag, nothing is copied or moved.
   if (destDir.startsWith(QLatin1String("tag:"))) {
     const QString tag = destDir.mid(4);
@@ -1674,8 +1713,8 @@ void MainWindow::registerBookmarks() {
   palette_->clearCommands(prefix);
   for (int i = 0; i < sidebar_->count(); ++i) {
     const QString p = sidebar_->item(i)->data(Qt::UserRole).toString();
-    if (p.isEmpty()) {
-      continue; // section header
+    if (p.isEmpty() || p.startsWith(QLatin1String("udisks:"))) {
+      continue; // section header, or a drive that is not mounted
     }
     const QString id = prefix + p;
     const QString title = tr("Go to: ") + p;
