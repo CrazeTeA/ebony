@@ -1,3 +1,6 @@
+#include <QDBusMessage>
+#include <QTimer>
+#include <functional>
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QDBusInterface>
@@ -171,4 +174,43 @@ bool unmount(const QString &object, QString *error) {
 bool powerOff(const QString &drive, QString *error) {
   return callVoid(drive, QStringLiteral("org.freedesktop.UDisks2.Drive"), QStringLiteral("PowerOff"), error);
 }
+
+namespace {
+class Watcher : public QObject {
+  Q_OBJECT
+public:
+  Watcher(QObject *parent, std::function<void()> onChange) : QObject(parent), onChange_(std::move(onChange)) {
+    debounce_.setSingleShot(true);
+    debounce_.setInterval(400); // one plug-in brings a whole bunch of signals
+    connect(&debounce_, &QTimer::timeout, this, [this] { onChange_(); });
+    QDBusConnection bus = QDBusConnection::systemBus();
+    const QString svc = QStringLiteral("org.freedesktop.UDisks2");
+    const QString om = QStringLiteral("org.freedesktop.DBus.ObjectManager");
+    const QString root = QStringLiteral("/org/freedesktop/UDisks2");
+    bus.connect(svc, root, om, QStringLiteral("InterfacesAdded"), this, SLOT(anyChange(QDBusMessage)));
+    bus.connect(svc, root, om, QStringLiteral("InterfacesRemoved"), this, SLOT(anyChange(QDBusMessage)));
+    bus.connect(svc, QString(), QStringLiteral("org.freedesktop.DBus.Properties"),
+                QStringLiteral("PropertiesChanged"), this, SLOT(propsChanged(QDBusMessage)));
+  }
+
+private slots:
+  void anyChange(const QDBusMessage &) { debounce_.start(); }
+  void propsChanged(const QDBusMessage &msg) {
+    const QList<QVariant> args = msg.arguments();
+    if (!args.isEmpty() && args.first().toString().startsWith(QLatin1String("org.freedesktop.UDisks2."))) {
+      debounce_.start();
+    }
+  }
+
+private:
+  std::function<void()> onChange_;
+  QTimer debounce_;
+};
+} // namespace
+
+void watch(QObject *parent, std::function<void()> onChange) {
+  new Watcher(parent, std::move(onChange));
+}
 } // namespace mango::udisks
+
+#include "Udisks.moc"

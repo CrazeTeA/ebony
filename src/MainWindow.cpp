@@ -829,6 +829,8 @@ MainWindow::MainWindow() {
   drivesTimer_->start();
   connect(&Settings::instance(), &Settings::changed, this, &MainWindow::onSettingChanged);
   refreshDrives();
+  // Drives that come and go are seen at once; the timer above stays for what UDisks2 does not report.
+  mango::udisks::watch(this, [this] { refreshDrives(); });
   startup::mark("drives");
 
   // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
