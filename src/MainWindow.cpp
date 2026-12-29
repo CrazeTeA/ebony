@@ -822,6 +822,10 @@ MainWindow::MainWindow() {
       rebuildSidebar();
       registerBookmarks();
     }
+    if (drivesWatcher_.property("again").toBool()) {
+      drivesWatcher_.setProperty("again", false);
+      refreshDrives();
+    }
   });
   drivesTimer_ = new QTimer(this);
   drivesTimer_->setInterval(Settings::instance().number(QStringLiteral("drives/interval")) * 1000);
@@ -1655,6 +1659,7 @@ void MainWindow::runInstant(const QString &busyText, const QString &doneText,
 
 void MainWindow::refreshDrives() {
   if (drivesWatcher_.isRunning()) {
+    drivesWatcher_.setProperty("again", true); // a change came while the list was being read: read it once more
     return;
   }
   drivesWatcher_.setFuture(QtConcurrent::run(listDrives));
