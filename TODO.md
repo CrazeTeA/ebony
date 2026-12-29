@@ -6,9 +6,14 @@ an old plugin, a key binding that was taken away).
 
 ## 1.4.0: drives
 
-- [ ] Removable drives (flash drives): show them in the sidebar, mount on click, safe removal
+- [x] Removable drives (flash drives): show them in the sidebar, mount on click, safe removal
       (unmount and power off) from the sidebar and the context menu, through udisks2.
 - [ ] Hot plug: a drive appears and disappears without a restart (the 4 s poll can become D-Bus signals).
+
+- [ ] System-wide install: `scripts/install.sh --system` puts the binary into `/usr/local/bin` (not `/bin`:
+      that directory belongs to the package manager), with the desktop file, the icon and the translations
+      under `/usr/local/share`. Asks for root (`sudo` or `pkexec`) only for this mode; the default install
+      stays in `~/.local`. An uninstall mode removes the same files.
 
 ## 1.5.0: plugins and the cloud
 
