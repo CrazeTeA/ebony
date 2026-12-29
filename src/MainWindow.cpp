@@ -822,6 +822,10 @@ MainWindow::MainWindow() {
       rebuildSidebar();
       registerBookmarks();
     }
+    if (drivesWatcher_.property("again").toBool()) {
+      drivesWatcher_.setProperty("again", false);
+      refreshDrives();
+    }
   });
   drivesTimer_ = new QTimer(this);
   drivesTimer_->setInterval(Settings::instance().number(QStringLiteral("drives/interval")) * 1000);
@@ -829,6 +833,8 @@ MainWindow::MainWindow() {
   drivesTimer_->start();
   connect(&Settings::instance(), &Settings::changed, this, &MainWindow::onSettingChanged);
   refreshDrives();
+  // Drives that come and go are seen at once; the timer above stays for what UDisks2 does not report.
+  mango::udisks::watch(this, [this] { refreshDrives(); });
   startup::mark("drives");
 
   // Bindings are read from ~/.config/ebony/ebony.conf, section [keys]; an empty value = not assigned.
@@ -1653,6 +1659,7 @@ void MainWindow::runInstant(const QString &busyText, const QString &doneText,
 
 void MainWindow::refreshDrives() {
   if (drivesWatcher_.isRunning()) {
+    drivesWatcher_.setProperty("again", true); // a change came while the list was being read: read it once more
     return;
   }
   drivesWatcher_.setFuture(QtConcurrent::run(listDrives));
