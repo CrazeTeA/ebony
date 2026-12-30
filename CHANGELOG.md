@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 - 2026-12-30
+
+### Added
+- Removable drives: flash drives and other removable partitions that are not mounted yet show up in the Drives section of the sidebar. A click mounts the drive (through udisks2) and opens it.
+- Safe removal: a drive can be unmounted and powered off from the sidebar and from its context menu.
+- Hot plug: a drive appears in the sidebar and disappears from it right after it is plugged in or pulled out, because Ebony listens to the udisks2 signals. The regular check (Settings → General → Navigation → Check for new drives) stays as a fallback.
+- System-wide install: `scripts/install.sh --system` installs Ebony into `/usr/local` (binary, desktop file, icon and translations) and asks for root only in this mode. `--uninstall` removes the same files. The default install stays in `~/.local`.
+
+### Fixed
+- A drive that is already mounted is no longer shown twice in the sidebar.
+
 ## 1.3.0 - 2026-12-27
 
 ### Added

@@ -17,6 +17,9 @@ an old plugin, a key binding that was taken away).
 
 ## 1.5.0: plugins and the cloud
 
+- [ ] Refresh the folder: a button and a key binding (`F5`, maybe `Ctrl+R`) that read the current folder again,
+      also in the context menu and the command palette. First check where the list misses changes
+      (network shares, FUSE and cloud mounts), because the cloud section will need this most.
 - [ ] Luau as a new language for plugins, next to the existing one. Old plugins must keep working,
       otherwise this is a 2.0.0 change.
 - [ ] Cloud section: not only rclone. A provider layer with rclone first (list, mount, unmount of remotes),
