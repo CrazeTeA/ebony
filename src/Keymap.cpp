@@ -41,6 +41,7 @@ const QList<Entry> &defaults() {
       {QStringLiteral("settings"), QStringLiteral("Ctrl+,")},
       {QStringLiteral("zen"), QStringLiteral("Ctrl+.")},
       {QStringLiteral("toggleGrid"), QStringLiteral("Ctrl+Shift+G")},
+      {QStringLiteral("refresh"), QStringLiteral("F5")},
   };
   return d;
 }

@@ -82,6 +82,7 @@ public:
   void selectAllItems();
   // Picker mode: the pane lives in a file chooser. A file is picked instead of being opened; the actions that
   // change files are not connected there. pickedPaths() is the real selection (the current row does not count).
+  void reload(); // read the folder again (F5)
   void setPickerMode(bool on);
   void setNameFilters(const QStringList &globs); // empty = all files; folders are always shown
   QStringList pickedPaths() const;
