@@ -73,6 +73,7 @@ ShortcutsPanel::ShortcutsPanel(QWidget *host) : QFrame(host), host_(host) {
       {QStringLiteral("dual"), tr("Dual pane")},
       {QStringLiteral("sidebar"), tr("Sidebar")},
       {QStringLiteral("toggleGrid"), tr("List / grid view")},
+      {QStringLiteral("refresh"), tr("Refresh folder")},
       {QStringLiteral("bookmark"), tr("Bookmark this folder")},
       {QStringLiteral("newTab"), tr("New tab")},
       {QStringLiteral("toggleTheme"), tr("Next theme")},

@@ -863,6 +863,7 @@ MainWindow::MainWindow() {
   bind(QStringLiteral("settings"), [this] { openSettings(); });
   bind(QStringLiteral("zen"), [this] { Settings::instance().set(QStringLiteral("view/zen"), !zen_); });
   bind(QStringLiteral("toggleGrid"), [this] { Settings::instance().set(QStringLiteral("view/grid"), !grid_); });
+  bind(QStringLiteral("refresh"), [this] { active_->reload(); });
   bind(QStringLiteral("up"), [this] { active_->goUp(); });
   bind(QStringLiteral("back"), [this] { goBack(); });
   bind(QStringLiteral("forward"), [this] { goForward(); });
@@ -1888,6 +1889,8 @@ void MainWindow::setupCommands() {
   };
   reg(QStringLiteral("view.dual"), tr("Toggle dual pane"), keymap::hint(QStringLiteral("dual")),
       [this] { toggleDual(); });
+  reg(QStringLiteral("view.refresh"), tr("Refresh folder"), keymap::hint(QStringLiteral("refresh")),
+      [this] { active_->reload(); });
   reg(QStringLiteral("view.grid"), tr("Toggle grid/list view"), keymap::hint(QStringLiteral("toggleGrid")),
       [this] { Settings::instance().set(QStringLiteral("view/grid"), !grid_); });
   reg(QStringLiteral("view.preview"), tr("Toggle preview"), QString(),

@@ -660,6 +660,8 @@ public:
   FileDelegate(const FileSystemPane *pane, const QSortFilterProxyModel *proxy, const QFileSystemModel *fs)
       : QStyledItemDelegate(const_cast<FileSystemPane *>(pane)), pane_(pane), proxy_(proxy), fs_(fs) {}
 
+  void setModel(const QFileSystemModel *fs) { fs_ = fs; } // the pane replaces its model on refresh
+
   QSize sizeHint(const QStyleOptionViewItem &o, const QModelIndex &) const override {
     return QSize(o.rect.width(), listRowHeight());
   }
@@ -1226,6 +1228,50 @@ void FileSystemPane::setPath(const QString &dir) {
     navLog(QStringLiteral("setPath returned"));
   }
   // directoryLoaded may not arrive for directories that are already loaded: try right away.
+  QTimer::singleShot(0, this, [this] { tryRestore(false); });
+}
+
+// F5: read the folder again. QFileSystemModel has no refresh and misses changes on network, FUSE and cloud
+// mounts, so the model is replaced by a new one; the selection comes back when the folder is loaded.
+void FileSystemPane::reload() {
+  if (inArchive() || path_.startsWith(QLatin1String("tag:"))) {
+    setPath(path_); // an archive or a tag is listed again
+    return;
+  }
+  const QString cur = currentFile();
+  QFileSystemModel *old = model_;
+  auto *fresh = new PaneModel(this);
+  fresh->setFilter(old->filter());
+  fresh->setNameFilters(old->nameFilters());
+  fresh->setNameFilterDisables(false);
+  fresh->setReadOnly(false);
+  fresh->setOption(QFileSystemModel::DontUseCustomDirectoryIcons);
+  fresh->setIconProvider(old->iconProvider());
+  fresh->onDrop = static_cast<PaneModel *>(old)->onDrop;
+  connect(fresh, &QFileSystemModel::directoryLoaded, this, [this](const QString &d) {
+    if (d == path_) {
+      sizesDirty_ = true;
+      bgTimer_->start();
+      summaryTimer_->start();
+      QTimer::singleShot(0, this, [this] { tryRestore(true); });
+    }
+  });
+  ++scanGen_; // cancel the size scan of the old model
+  proxy_->setSourceModel(fresh);
+  model_ = fresh;
+  static_cast<FileDelegate *>(tree_->itemDelegate())->setModel(fresh);
+  old->deleteLater();
+  pendingSelect_ = cur;
+  selectFirst = cur.isEmpty();
+  const QModelIndex root = proxy_->mapFromSource(model_->setRootPath(path_));
+  tree_->setRootIndex(root);
+  grid_->setRootIndex(root);
+  applyFolderSort();
+  git_.clear();
+  gitDirty_ = true;
+  sizesDirty_ = true;
+  bgTimer_->start();
+  summaryTimer_->start();
   QTimer::singleShot(0, this, [this] { tryRestore(false); });
 }
 
