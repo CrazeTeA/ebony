@@ -425,6 +425,27 @@ QString parseAction(Manifest &m, const QHash<QString, QString> &kv) {
   }
   return {};
 }
+// type = script: Luau code that runs inside Ebony. Here only [script] main is checked.
+QString parseScript(Manifest &m, const QHash<QString, QString> &kv) {
+  constexpr qint64 kMaxScriptBytes = 1024 * 1024;
+  const QString main = kv.value(QStringLiteral("script.main")).trimmed();
+  if (main.isEmpty() || QDir::isAbsolutePath(main) || main.split(QLatin1Char('/')).contains(QStringLiteral(".."))) {
+    return QStringLiteral("script: main must be a relative path inside the plugin folder");
+  }
+  const QFileInfo fi(m.dir + QLatin1Char('/') + main);
+  const QString canon = fi.canonicalFilePath();
+  if (canon.isEmpty() || !fi.isFile() || !canon.startsWith(m.dir + QLatin1Char('/'))) {
+    return QStringLiteral("script: %1 is not a file inside the plugin folder").arg(main);
+  }
+  if (fi.suffix().toLower() != QLatin1String("luau")) {
+    return QStringLiteral("script: main must be a .luau file");
+  }
+  if (fi.size() > kMaxScriptBytes) {
+    return QStringLiteral("script: main is larger than 1 MB");
+  }
+  m.scriptMain = canon;
+  return QStringLiteral("the Luau runtime is not built into this version yet"); // removed with the VM wrapper
+}
 } // namespace
 
 Manifest loadManifest(const QString &dir) {
@@ -455,6 +476,8 @@ Manifest loadManifest(const QString &dir) {
     m.error = parseDecoration(m, kv);
   } else if (m.type == QLatin1String("action")) {
     m.error = parseAction(m, kv);
+  } else if (m.type == QLatin1String("script")) {
+    m.error = parseScript(m, kv);
   } else {
     m.error = QStringLiteral("unsupported type \"%1\"").arg(m.type);
   }
