@@ -21,7 +21,32 @@ an old plugin, a key binding that was taken away).
       also in the context menu and the command palette. First check where the list misses changes
       (network shares, FUSE and cloud mounts), because the cloud section will need this most.
 - [ ] Luau as a new language for plugins, next to the existing one. Old plugins must keep working,
-      otherwise this is a 2.0.0 change.
+      otherwise this is a 2.0.0 change. Current plugins run external programs in bubblewrap; Luau runs
+      inside Ebony, so the safety comes from our own checks. Plan, in this order:
+  - [ ] Branch `feature/luau`. `loadManifest` accepts a new `type = script` (`[script] main = main.luau`) and
+        rejects unknown types without crashing. Old plugins are not touched.
+  - [ ] Luau pinned to a fixed version (0.751 at the time of writing) through CMake `FetchContent`; only
+        `Luau.Compiler` and `Luau.VM` are needed. The pin is updated together with Ebony after a check.
+        The user can replace it at build time: `-DEBONY_LUAU_TAG=<tag>` (another release or a nightly) or
+        `-DEBONY_LUAU_SOURCE_DIR=<path>`. A non-default version prints a warning: no stability guarantee.
+        Luau is linked into Ebony, so a version change means a rebuild. Check `install.sh` and `packaging/`.
+  - [ ] A wrapper around the VM: `luaL_sandbox` on the global state and `luaL_sandboxthread` for every script;
+        no `io`, `os` or `require` of files. Ebony compiles `.luau` source itself and never loads ready-made
+        bytecode. A time limit through the `interrupt` callback, a memory limit through a custom allocator,
+        the script runs outside the UI thread and its calls into the window go through a queue.
+  - [ ] Permissions like in a browser or on a phone: nothing is allowed until the user allows it. Each
+        permission is set apart (read the selection, read the folder, write, notify, navigate) as ask / allow /
+        deny, can be changed or revoked at any time on the plugin card in Settings, and is checked in every
+        API function, not only when the plugin is enabled. No network access in the first version. If an
+        update of a plugin asks for other permissions, it is switched off until approved again (extend
+        `signature()`).
+  - [ ] API: `notify`, `navigate`, `context`, the same names and meaning as in protocol 1. Commands
+        (`[command.*]`) for scripts, with the same `menu`, `when`, `palette`, `key`, `timeout` fields as `action`.
+  - [ ] Second step: events for scripts (`folder.changed`, `selection.changed`, `operation.finished`,
+        `theme.changed`) with their own approval.
+  - [ ] Example `example-luau`, a section in `docs/PLUGINS.md`, translations of the new texts, a line in CHANGELOG.
+  - [ ] Open: the Luau sandbox is not formally proven, so keep the permission checks in our API strict and
+        add tests for denied calls, a runaway loop and memory use.
 - [ ] Cloud section: not only rclone. A provider layer with rclone first (list, mount, unmount of remotes),
       then other services behind the same interface.
 - [ ] Decide: does Ebony mount a remote itself on click, or only show what is mounted already;
