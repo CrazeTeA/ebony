@@ -16,6 +16,39 @@ endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Concurrent Network DBus LinguistTools
         OPTIONAL_COMPONENTS Pdf WaylandClient GuiPrivate)
 
+# ---------- Luau (plugin scripts) ----------
+# A fixed version, so that Ebony is checked against exactly this Luau. To try another one at build time:
+#   -DEBONY_LUAU_TAG=<tag>            another release or a nightly (needs network)
+#   -DEBONY_LUAU_SOURCE_DIR=<path>    a Luau source folder on disk (no network)
+set(EBONY_LUAU_DEFAULT_TAG "0.751")
+set(EBONY_LUAU_TAG "${EBONY_LUAU_DEFAULT_TAG}" CACHE STRING "Luau tag to build")
+set(EBONY_LUAU_SOURCE_DIR "" CACHE PATH "Use this Luau source folder instead of downloading")
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
+include(FetchContent)
+if(EBONY_LUAU_SOURCE_DIR)
+  FetchContent_Declare(luau SOURCE_DIR "${EBONY_LUAU_SOURCE_DIR}")
+  message(WARNING "Luau: using ${EBONY_LUAU_SOURCE_DIR}, not the version Ebony was checked with (${EBONY_LUAU_DEFAULT_TAG}). Stability is not guaranteed.")
+else()
+  FetchContent_Declare(luau
+          GIT_REPOSITORY https://github.com/luau-lang/luau.git
+          GIT_TAG ${EBONY_LUAU_TAG}
+          GIT_SHALLOW TRUE)
+  if(NOT EBONY_LUAU_TAG STREQUAL EBONY_LUAU_DEFAULT_TAG)
+    message(WARNING "Luau: ${EBONY_LUAU_TAG} instead of ${EBONY_LUAU_DEFAULT_TAG}, which Ebony was checked with. Stability is not guaranteed.")
+  endif()
+endif()
+FetchContent_MakeAvailable(luau)
+# Ebony needs only Luau.VM and Luau.Compiler (and what they depend on): the type checker and the
+# rest are not built unless something asks for them.
+foreach(t Luau.Analysis Luau.CodeGen Luau.Require Luau.RequireNavigator Luau.Config Luau.EqSat)
+  if(TARGET ${t})
+    set_target_properties(${t} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  endif()
+endforeach()
+message(STATUS "Luau: ${EBONY_LUAU_TAG}")
+
 add_executable(ebony
         src/main.cpp src/Theme.cpp src/Icons.cpp src/Sidebar.cpp src/PreviewPanel.cpp
         src/Banner.cpp src/FileOps.cpp src/OperationQueue.cpp src/OperationsPanel.cpp
@@ -50,7 +83,8 @@ target_compile_definitions(ebony PRIVATE
         QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_USE_QSTRINGBUILDER
         EBONY_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ebony PRIVATE
-        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::DBus)
+        Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Concurrent Qt6::Network Qt6::DBus
+        Luau.VM Luau.Compiler)
 
 # Built-in example themes: written to ~/.config/ebony/themes on the first launch (ThemeManager::ensureExample).
 qt_add_resources(ebony themes

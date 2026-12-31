@@ -69,6 +69,8 @@ struct Command {
   QString fsWrite = QStringLiteral("none");  // none | selection-folder | folder
     bool network = false;
     Service service;
+    // type = script
+    QString scriptMain; // canonical path of the .luau file, inside dir
 
   bool ok() const { return error.isEmpty(); }
   // What was approved by the user: a plugin that asks for something else must be approved again.
