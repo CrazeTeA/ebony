@@ -47,6 +47,10 @@ foreach(t Luau.Analysis Luau.CodeGen Luau.Require Luau.RequireNavigator Luau.Con
     set_target_properties(${t} PROPERTIES EXCLUDE_FROM_ALL TRUE)
   endif()
 endforeach()
+# GCC 16 reports -Warray-bounds in the garbage collector of Luau 0.751; it is their code, not ours.
+if(TARGET Luau.VM)
+  target_compile_options(Luau.VM PRIVATE -Wno-array-bounds)
+endif()
 message(STATUS "Luau: ${EBONY_LUAU_TAG}")
 
 add_executable(ebony
