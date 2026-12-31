@@ -5,12 +5,14 @@ A keyboard-first file manager for Linux, written in C++20 with Qt 6.
 Ebony is built around a few ideas: everything is reachable from the keyboard (a command palette, optional Vim keys,
 sensible shortcuts), file operations never block the window, and the look is yours to change (themes and plugins).
 
-> Version 1.3.0. The interface is available in English, Russian, Ukrainian and German.
+[![Release](https://img.shields.io/github/v/release/CrazeTeA/ebony)](https://github.com/CrazeTeA/ebony/releases/latest)
+
+The interface is available in English, Russian, Ukrainian and German.
 
 ## Features
 
 - **Panes and tabs.** Single or dual pane (`Ctrl+\`), tabs per pane, back / forward history, breadcrumb path bar you can edit (`Ctrl+L`).
-- **Sidebar.** Places, bookmarks (`Ctrl+D`), tags and drives; new drives appear on their own. Every section can be switched off in Settings → Appearance, and the sidebar slides in and out.
+- **Sidebar.** Places, bookmarks (`Ctrl+D`), tags and drives. Removable drives (flash drives) show up before they are mounted: a click mounts one, and it can be unmounted and powered off safely from the sidebar or its context menu. Drives appear and disappear right after they are plugged in or pulled out. Every section can be switched off in Settings → Appearance, and the sidebar slides in and out.
 - **List and grid views**, per-folder sort order, rubber-band selection, drag and drop (copy by default, `Shift` moves, `Ctrl+Shift` links).
 - **Command palette** (`Ctrl+K`) with fuzzy search over every command, recent folders, themes and plugin commands.
 - **Vim mode** (off by default, toggle with `Ctrl+Home`): `h j k l`, `gg`, `G`, counts like `5j`, `yy`, `dd`, `p`, `v`, `c` (context menu), `x` (run executables), `r` (rename), `D` (move to trash), `q` (quit), `Space`; press `?` in the list for help.
@@ -22,6 +24,7 @@ sensible shortcuts), file operations never block the window, and the look is you
 - **Git marks.** Changed, new, added and deleted files get a mark, folders that contain changes are marked too, and the branch name is shown next to the path.
 - **Tags.** Colored tags stored in the `user.xdg.tags` attribute (other file managers can read them): coloured dots next to files, a Tags submenu in the context menu (apply, new tag, clear tags), and a Tags section in the sidebar where you create a tag, change its colour or remove it from the list. A click on a tag shows the files that have it.
 - **Open with**, terminal in the current folder (`F4`), properties card (`Ctrl+I`).
+- **Refresh** (`F5`) reads the open folder again: a normal folder, an archive or a tag.
 - **Themes.** Built-in Ebony (dark) and Ivory (light), your own `*.ebtheme` files with live reload. Optionally Ebony follows the system light or dark scheme and switches between two themes you choose. See [docs/THEMES.md](docs/THEMES.md).
 - **Permissions.** Optional access rights (`rwxr-xr-x`) of a file in the list or in the status line (Settings → Files → Permissions); the properties card always shows them.
 - **Plugins.** Decorations (which can move only while a file operation runs) and sandboxed actions and services (bubblewrap). See [docs/PLUGINS.md](docs/PLUGINS.md).
@@ -38,11 +41,13 @@ Build:
 - A C++20 compiler (GCC or Clang), CMake 3.25 or newer and Ninja.
 - Qt 6.4 or newer with the modules Core, Gui, Widgets, Concurrent, Network, DBus and the Linguist tools (`lrelease`, `lupdate`).
 - Qt PDF is optional: without it the PDF preview is disabled.
+- CMake downloads Luau (a library for plugin scripts, still in development) at the first configure, so `git` and a network connection are needed once. Without a network, point `-DEBONY_LUAU_SOURCE_DIR=<path>` to a Luau source folder.
 
 Runtime (all optional):
 
 - `git`, for the git marks.
 - `bubblewrap` (`bwrap`), for plugin actions and services.
+- `udisks2`, for removable drives (mount, safe removal, hot plug).
 - Archive tools of your distribution (for example `zip`, `7z`, `tar`, `xz`): Ebony offers only the formats whose tools it finds.
 
 On Arch Linux:
@@ -72,6 +77,14 @@ scripts/install.sh --default
 ```
 
 The script prints the previous default, so you can go back with `xdg-mime default <previous>.desktop inode/directory`.
+
+### System-wide install
+
+```bash
+scripts/install.sh --system
+```
+
+This installs Ebony into `/usr/local` (the binary, the launcher entry, the icon and the translations) for all users. Root (`sudo` or `pkexec`) is asked only for this mode; the default install stays in `~/.local`.
 
 ### Arch Linux
 
@@ -115,8 +128,11 @@ To install from your own build directory: `cmake --build build --target install`
 ### Uninstall
 
 ```bash
-xargs rm -v < build-release/install_manifest.txt
+scripts/install.sh --uninstall            # installed into ~/.local
+scripts/install.sh --system --uninstall   # installed with --system
 ```
+
+Your settings in `~/.config/ebony` are not removed.
 
 ## Usage
 
@@ -157,6 +173,7 @@ All of them can be changed in the `[keys]` section of the config file.
 | Cut / copy / paste | `Ctrl+X` / `Ctrl+C` / `Ctrl+V` |
 | Rename | `F2` |
 | Terminal here | `F4` |
+| Refresh the folder | `F5` |
 | Properties | `Ctrl+I` |
 | Move to trash / delete permanently | `Del` / `Shift+Del` |
 
